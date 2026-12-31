@@ -2,36 +2,51 @@
 
 ## Product shape
 
-TakaFlow is an offline-first personal finance workspace. The first delivery is a responsive web application. The desktop and mobile layouts may share domain logic and components, but their navigation and information hierarchy should be designed for their respective screens.
+TakaFlow is currently a single-user, local-first personal finance application. The browser is the system of record for the active workspace. Desktop and mobile layouts share the same financial domain and storage adapter while using responsive navigation and information hierarchy.
 
-## Current foundation
+## Current components
 
-- React + TypeScript + Vite for the client.
-- Tailwind CSS for utility styling, with a small set of authored design tokens.
-- FastAPI for the API boundary.
-- IndexedDB is the planned local persistence layer; it is not wired in yet.
-- PostgreSQL is the planned synchronized persistence layer; it is not wired in yet.
-- Apache ECharts is used for dashboard visualizations.
-- Vitest and Pytest cover pure frontend and backend logic.
+- React + TypeScript + Vite client.
+- IndexedDB persistence through a small adapter in frontend/src/lib/storage.ts.
+- Pure data types and backup validation in frontend/src/data/model.ts.
+- Integer-poisha parsing and formatting in the money utility.
+- Apache ECharts for transaction-derived cash-flow visualization.
+- FastAPI remains a separate API foundation for the experimental allocation-preview calculation.
+- Vitest and Pytest cover frontend utility/data validation and backend domain/API behavior.
 
 ## Data flow
 
-The UI should call feature-level services. Financial rules belong in domain services, not chart components or form handlers. API schemas validate inputs at the boundary, then translate to domain types. Persistence adapters should be replaceable so offline storage and synchronized storage do not leak into domain logic.
+UI events produce validated domain records. The workspace model is persisted as one versioned IndexedDB value. Derived dashboard metrics, budget usage, goal progress, and reports are calculated from the same stored transactions and plan records. They are not separate copies of transaction data.
 
-## Offline and synchronization strategy
+Money input is parsed to integer poisha before a record can be saved. UI aggregates are derived from these integer records. Forecasts and sample numbers are not silently added to actuals.
 
-The intended sequence is:
-1. Persist user-authored records locally.
-2. Make reads and writes work without a network connection.
-3. Record pending mutations in a local outbox.
-4. Synchronize queued changes when connectivity returns.
-5. Add conflict detection and an explicit resolution policy before multi-device writes are enabled.
+## Local persistence and backup
 
-Do not claim synchronization is complete until conflict handling, retries, idempotency, and recovery have tests.
+- Database: takaflow-local.
+- Object store: workspace.
+- Current workspace key: current.
+- Data schema version: 1.
+- JSON backups include the application name, schema version, export timestamp, and complete workspace data.
+- Restore validates the backup format and each record before replacing the current workspace.
+- CSV export is intended for transaction analysis and is not a full-restoration format.
+
+IndexedDB data is scoped to the browser origin and browser profile. Clearing site data, using another browser profile, or moving to another device can make it unavailable. A backup stored separately is the recovery path.
+
+## Not yet implemented
+
+- Authentication, user ownership, and remote database persistence.
+- PostgreSQL migrations and API CRUD endpoints for user records.
+- Multi-device synchronization, mutation outbox, idempotency, retries, conflict resolution, and recovery.
+- Bank or mobile-wallet integrations.
+- Account balances, opening balances, transfers, pending transactions, and reconciliation.
+- Safe-to-spend policy and cash-flow forecasts.
+
+These are separate security and product milestones, not switches that can safely be enabled by changing a configuration value.
 
 ## Security boundaries
 
-- No payment credentials or bank passwords are stored.
-- Never commit real personal financial data, tokens, or environment files.
-- The API must validate ownership and authorization before any multi-user or remote deployment.
-- Database migrations must be additive and reviewed before destructive changes.
+- No bank passwords, payment credentials, or provider tokens are requested or stored.
+- Local browser persistence is not encrypted application storage. A person with access to the same unlocked browser profile may be able to access its records.
+- Never commit real financial data, backups, tokens, environment files, or credentials.
+- A future remote API must validate identity, authorization, ownership, rate limits, and audit requirements before exposing any personal records.
+- Schema migrations must be additive and tested before destructive changes.

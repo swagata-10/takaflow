@@ -1,92 +1,75 @@
 # TakaFlow
 
-A privacy-minded personal finance workspace for tracking money, planning allocations, managing commitments, and understanding what is safe to spend.
+TakaFlow is a private, local-first personal finance workspace focused on clear transaction records, practical monthly budgets, savings goals, and honest reporting.
 
-## Project status
+## Current delivery
 
-**Milestone:** Foundation preview
+The current milestone is a usable single-device finance app. It is not a hosted multi-user product.
 
-The first working shell is in place. It includes a responsive dashboard, illustrative cash-flow and allocation charts, a transaction-entry preview, a FastAPI API base, integer-poisha domain calculations, automated tests, and CI.
+### Working features
 
-The dashboard currently uses synthetic sample data. Adding a transaction updates only the in-memory preview and does not persist it. No actual account balances, bank/payment connections, user authentication, offline database, or cross-device synchronization are connected yet.
+- Responsive desktop and mobile layouts.
+- Transaction creation, editing, deletion, search, and income/expense filtering.
+- Transaction dates, categories, notes, and payment-method labels.
+- BDT amounts parsed into integer poisha before storage.
+- IndexedDB persistence in the current browser profile.
+- Monthly category budgets compared with recorded expenses.
+- Savings goals with editable targets and contribution tracking.
+- Reports for a selected month, including category totals and transaction statistics.
+- Full-workspace JSON backup and validated restore.
+- Transaction CSV export.
+- A data/settings screen explaining local storage and destructive actions.
+- Automated frontend and backend checks in GitHub Actions.
 
-## Foundation preview
+### Deliberate boundaries
 
-- Desktop sidebar and mobile navigation patterns.
-- Dashboard metrics and interactive sample cash-flow chart.
-- Illustrative income allocation view.
-- Searchable transaction list and temporary add-transaction interaction.
-- FastAPI health endpoint.
-- Allocation preview service using integer poisha and basis points.
-- Frontend unit tests and backend domain/API tests.
-- GitHub Actions checks and dependency auditing.
+- Records are stored in the browser that is currently being used. They do not automatically travel to another browser, profile, or device.
+- No user accounts, remote API persistence, cloud synchronization, bank connections, or mobile-wallet integrations are implemented.
+- Payment method labels are user-entered classifications, not live account balances.
+- Safe-to-spend is not shown. It needs a reliable account model, pending commitments, and timing rules before it can be calculated honestly.
+- Forecasts are not mixed into actual transaction history.
+- The backend allocation-preview endpoint remains an isolated calculation example. Its fixed-first allocation policy is provisional and is not used to move or reserve real money in the frontend.
 
 ## Technology
 
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS
-- **Backend:** Python, FastAPI
-- **Charts:** Apache ECharts
-- **Testing:** Vitest, Pytest
-- **Planned persistence:** IndexedDB locally and PostgreSQL for synchronization
-
-## Repository layout
-
-```text
-frontend/   Web application
-backend/    API and financial domain services
-docs/       Architecture and financial-rule decisions
-scripts/    Development helpers
-```
+- Frontend: React, TypeScript, Vite, Tailwind CSS
+- Charts: Apache ECharts
+- Local persistence: browser IndexedDB
+- Backend foundation: Python, FastAPI
+- Tests: Vitest, Pytest
 
 ## Run locally
 
-### Frontend
+Requirements: Node.js 22.12 or newer and npm.
 
-Requirements: Node.js 22.12 or newer, and npm.
+From the repository root:
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+    cd frontend
+    npm install
+    npm run dev
 
-The dev server is available at http://127.0.0.1:5173.
+Open http://127.0.0.1:5173.
 
-### Backend
+The API calculation example can be run separately. Use Python 3.12, create and activate a virtual environment, then run:
 
-Requirements: Python 3.12 recommended.
+    python -m pip install -r backend/requirements.txt
+    uvicorn app.main:app --app-dir backend --reload
 
-```bash
-python -m venv .venv
-# Activate the environment, then:
-python -m pip install -r backend/requirements.txt
-uvicorn app.main:app --app-dir backend --reload
-```
+The API is available at http://127.0.0.1:8000 and its documentation at http://127.0.0.1:8000/docs.
 
-The API is available at http://127.0.0.1:8000 and its interactive docs at http://127.0.0.1:8000/docs.
+## Tests and production build
 
-### Tests and production build
+From the frontend directory:
 
-```bash
-cd frontend
-npm run test -- --run
-npm run build
-```
+    npm run test -- --run
+    npm run build
 
-From the repository root, run backend tests with:
+From the repository root:
 
-```bash
-python -m pytest backend/tests
-```
+    python -m pytest backend/tests
 
-## Financial rules
+## Data and backup guidance
 
-See [docs/financial-rules.md](docs/financial-rules.md). The allocation preview currently uses a provisional fixed-first policy. Confirm the intended policy before applying it to real income. Safe-to-spend is intentionally not calculated until real account balances and commitments can be modeled.
+The app stores its workspace in IndexedDB for the current browser origin and profile. Export a JSON backup regularly and keep it somewhere separate from the device. Restoring a backup replaces the current workspace after confirmation. CSV export is available for spreadsheet analysis, but CSV files cannot restore budgets and savings goals.
 
-## Security and privacy
-
-- Keep this repository private.
-- Never commit credentials, API keys, personal financial records, or local environment files.
-- Use synthetic data for development and tests.
-- TakaFlow does not connect to banks or payment providers in this milestone.
-- Private GitHub visibility does not replace application-level security.
+Private repository visibility is not a substitute for application security. Do not commit personal financial records, credentials, API keys, or backups.

@@ -1,17 +1,23 @@
 # TakaFlow frontend
 
-## Requirements
+The frontend is a local-first personal finance workspace.
 
-- Node.js 22.12+
-- npm
+## Local development
 
-## Run locally
+Requirements: Node.js 22.12 or newer.
 
-From this directory:
+    npm install
+    npm run dev
 
-1. Install dependencies: npm install
-2. Start the dev server: npm run dev
-3. Run unit tests: npm run test -- --run
-4. Build for production: npm run build
+Open http://127.0.0.1:5173.
 
-The current dashboard intentionally uses clearly labelled sample data. Adding a transaction changes the in-memory preview only; it is not persisted. IndexedDB, account management, and API synchronization are future milestones.
+## Checks
+
+    npm run test -- --run
+    npm run build
+
+## Local data
+
+Transactions, budgets, and savings goals are saved in IndexedDB for the current browser profile and origin. Use Settings to export a complete JSON backup, restore a validated backup, or export transactions as CSV.
+
+The app does not connect to the backend for transaction persistence. No cloud sync, bank integration, or wallet integration is enabled.
