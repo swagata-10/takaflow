@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Upload,
   Wallet,
   X,
 } from "lucide-react";
@@ -384,6 +385,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
       setFormError("Choose two different accounts.");
       return;
     }
+    const ledgerCurrencyCode = workspace.ledgerCurrencyCode;
 
     const fromAmount = parseAmountToMinorUnits(sourceAmount, sourceAccount.currencyCode);
     const toAmount = parseAmountToMinorUnits(
@@ -396,11 +398,11 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
     }
 
     function makeQuote(account: LedgerAccount, enteredRate: string, label: string): ExchangeRateQuote | null {
-      if (account.currencyCode === workspace.ledgerCurrencyCode) {
+      if (account.currencyCode === ledgerCurrencyCode) {
         return {
           id: newId("rate"),
           baseCurrencyCode: account.currencyCode,
-          quoteCurrencyCode: workspace.ledgerCurrencyCode,
+          quoteCurrencyCode: ledgerCurrencyCode,
           rateNumerator: 1,
           rateDenominator: 1,
           effectiveAt: transferDate,
@@ -415,7 +417,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
       return {
         id: newId("rate"),
         baseCurrencyCode: account.currencyCode,
-        quoteCurrencyCode: workspace.ledgerCurrencyCode,
+        quoteCurrencyCode: ledgerCurrencyCode,
         rateNumerator: rational.numerator,
         rateDenominator: rational.denominator,
         effectiveAt: transferDate,
@@ -437,7 +439,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
         id: newId("transfer"),
         date: transferDate,
         description: "Transfer · " + sourceAccount.name + " to " + destinationAccount.name,
-        functionalCurrencyCode: workspace.ledgerCurrencyCode,
+        functionalCurrencyCode: ledgerCurrencyCode,
         sourceAccount,
         destinationAccount,
         sourceAmountMinor: fromAmount,
@@ -543,7 +545,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
             <select value={workspace.displayCurrencyCode} disabled={busy} onChange={(event) => void changeDisplayCurrency(event.target.value as CurrencyCode)}>
               {listSupportedCurrencies().map((currency) => <option key={currency.code} value={currency.code}>{currency.code} · {currency.name}</option>)}
             </select>
-            <small>Changes the preferred reporting currency. It does not rewrite historical entries.</small>
+            <small>Saved as a preference for future converted reports. Current account balances remain shown in each account currency.</small>
           </label>
         </div>
       </section>
