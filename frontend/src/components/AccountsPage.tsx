@@ -333,7 +333,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
       rate = {
         id: newId("rate"),
         baseCurrencyCode: accountCurrency,
-        quoteCurrencyCode: ledgerCurrencyCode,
+        quoteCurrencyCode: workspace.ledgerCurrencyCode,
         rateNumerator: rational.numerator,
         rateDenominator: rational.denominator,
         effectiveAt: openingDate,
