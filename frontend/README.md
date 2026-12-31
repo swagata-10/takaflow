@@ -34,7 +34,7 @@ For the GitHub Pages project-site build, set `VITE_BASE_PATH=/takaflow/` before 
 
 The production build includes the web manifest, icons and service worker. The service worker caches the application shell and static app assets; personal finance records remain in local IndexedDB.
 
-The app must be opened online once before the offline shell is available. Android/Chrome can offer installation; on iOS Safari use Share → Add to Home Screen. This is an installable web app, not a native APK or App Store binary.
+The first successful online installation precaches the app shell and Vite's complete built asset graph, including hashed scripts and styles. Wait for service-worker installation to finish before testing offline launch. Android/Chrome can offer installation; on iOS Safari use Share → Add to Home Screen. This is an installable web app, not a native APK or App Store binary.
 
 ## Privacy
 

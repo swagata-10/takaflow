@@ -35,7 +35,7 @@ Older schema-v1 and schema-v2 backups remain supported by their existing import 
 The frontend now includes:
 - A web app manifest with standalone display mode and Android/iOS app metadata.
 - 192px and 512px PNG icons plus a vector icon.
-- A service worker that caches the application shell and visited static assets.
+- A service worker that precaches the complete Vite asset graph during installation, including hashed entry chunks, imported chunks, stylesheets and static assets.
 - An offline navigation fallback to the cached application shell.
 - An install prompt for browsers that expose the install event.
 - iOS Safari instructions for Share → Add to Home Screen.
@@ -61,7 +61,7 @@ After public visibility and Pages permissions are configured, a push to main or 
 - Android: open the published HTTPS URL in a supported browser, then use the browser's Install app / Add to Home Screen prompt.
 - iPhone/iPad: open the HTTPS URL in Safari, tap Share, then Add to Home Screen.
 
-This is an installable web app, not a native APK or App Store package. First offline launch requires the app to be opened online at least once so the service worker can cache the app shell and assets. Data remains local to the browser profile; use the full schema-v3 backup when moving devices.
+This is an installable web app, not a native APK or App Store package. The first successful online installation precaches the application shell and complete built asset graph. Wait for service-worker installation to finish before testing offline launch; no second online visit is required. Data remains local to the browser profile; use the full schema-v3 backup when moving devices.
 
 ## Review checklist
 1. Test budget spend aggregation for foreign-currency transactions converted to the functional currency.
@@ -71,4 +71,4 @@ This is an installable web app, not a native APK or App Store package. First off
 5. Test schema-v3 backup restore with both stores, legacy-only data, corrupted legacy data and corrupted ledger data.
 6. Test restore atomicity by forcing a transaction abort.
 7. Test the PWA from a production build under both / and /takaflow/ base paths.
-8. Test an initial online visit followed by offline reload after the shell and assets have been cached.
+8. Test initial online installation, confirm the service worker completes precaching, then disable networking and reload the app.

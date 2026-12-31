@@ -40,7 +40,7 @@ A schema-v3 backup packages the compatibility backup and complete ledger backup 
 
 ## PWA
 
-The manifest defines standalone display and app icons. The service worker is registered only in production, caches the application shell and static assets, and uses the cached shell as an offline navigation fallback. The app remains usable as a normal website if installation or service workers are unavailable.
+The manifest defines standalone display and app icons. The service worker is registered only in production, precaches the application shell and the full Vite build-manifest asset graph during installation, and uses the cached shell as an offline navigation fallback. The app remains usable as a normal website if installation or service workers are unavailable.
 
 The Vite base path is configurable so both root hosting and a GitHub Pages project path are supported. Static hosting serves only application files; personal financial records remain in local IndexedDB.
 

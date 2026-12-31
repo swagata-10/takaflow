@@ -1,4 +1,4 @@
-const CACHE_NAME = "takaflow-shell-v2";
+const CACHE_NAME = "takaflow-shell-v3";
 const APP_BASE = new URL("./", self.registration.scope);
 const appFile = (name) => new URL(name, APP_BASE).href;
 const APP_SHELL = [
@@ -12,10 +12,43 @@ const APP_SHELL = [
 const ASSET_PATH = new URL("assets/", APP_BASE).pathname;
 const MANIFEST_PATH = new URL("manifest.webmanifest", APP_BASE).pathname;
 
+async function precacheApplication(cache) {
+  await cache.addAll(APP_SHELL);
+
+  // Vite emits a manifest containing every hashed entry, imported chunk,
+  // dynamic chunk, stylesheet and static asset. Precache it during install so
+  // the first successful online installation is enough for offline launch.
+  const manifestUrl = appFile("build-manifest.json");
+  const response = await fetch(manifestUrl, { cache: "no-store" });
+  if (!response.ok) throw new Error("Could not load the TakaFlow asset manifest.");
+
+  const manifest = await response.json();
+  const files = new Set([manifestUrl]);
+  const visited = new Set();
+
+  function collect(key) {
+    if (visited.has(key)) return;
+    visited.add(key);
+    const item = manifest[key];
+    if (!item) return;
+
+    if (item.file) files.add(new URL(item.file, APP_BASE).href);
+    for (const file of [...(item.css || []), ...(item.assets || [])]) {
+      files.add(new URL(file, APP_BASE).href);
+    }
+    for (const imported of [...(item.imports || []), ...(item.dynamicImports || [])]) {
+      collect(imported);
+    }
+  }
+
+  for (const key of Object.keys(manifest)) collect(key);
+  await cache.addAll([...files]);
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => precacheApplication(cache))
       .then(() => self.skipWaiting())
   );
 });

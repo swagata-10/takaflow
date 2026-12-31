@@ -36,6 +36,9 @@ jobs:
         env:
           VITE_BASE_PATH: /takaflow/
         run: npm run build
+      - name: Verify precache asset manifest
+        run: |
+          node -e 'const fs=require("fs"); const path=require("path"); const manifest=require("./dist/build-manifest.json"); for (const entry of Object.values(manifest)) { for (const file of [entry.file, ...(entry.css || []), ...(entry.assets || [])]) { if (file && !fs.existsSync(path.join("dist", file))) throw new Error("Missing precache asset: " + file); } } console.log("Precache manifest and referenced assets verified.");'
 
   backend:
     name: Backend checks

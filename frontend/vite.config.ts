@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   base: env.VITE_BASE_PATH || "/",
   plugins: [react()],
   build: {
+    manifest: "build-manifest.json",
     rollupOptions: {
       output: {
         manualChunks(id) {
