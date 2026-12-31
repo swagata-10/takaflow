@@ -1,52 +1,62 @@
-# Architecture notes
+# TakaFlow architecture
 
-## Product shape
+## Product boundary
 
-TakaFlow is currently a single-user, local-first personal finance application. The browser is the system of record for the active workspace. Desktop and mobile layouts share the same financial domain and storage adapter while using responsive navigation and information hierarchy.
+TakaFlow is a single-user, local-first personal finance application. The browser is the system of record for user-entered data. Desktop and phone use the same application code with responsive navigation. The installable PWA adds an app-like window and offline caching for application code; it does not provide remote synchronization.
 
-## Current components
+## Frontend
 
-- React + TypeScript + Vite client.
-- IndexedDB persistence through a small adapter in frontend/src/lib/storage.ts.
-- Pure data types and backup validation in frontend/src/data/model.ts.
-- Integer-poisha parsing and formatting in the money utility.
-- Apache ECharts for transaction-derived cash-flow visualization.
-- FastAPI remains a separate API foundation for the experimental allocation-preview calculation.
-- Vitest and Pytest cover frontend utility/data validation and backend domain/API behavior.
+- React 19 + TypeScript + Vite 6.
+- Apache ECharts for transaction-derived visualizations.
+- IndexedDB adapter in `frontend/src/lib/storage.ts`.
+- Currency and minor-unit utilities in `frontend/src/lib/currency.ts`.
+- Ledger and journal rules in `frontend/src/data/ledger.ts` and `ledgerWorkspace.ts`.
+- Ledger transaction projection in `frontend/src/data/ledgerTransactions.ts`.
+- Budget and savings-goal rules in `frontend/src/data/ledgerPlanning.ts`.
+- Unified schema-v3 export/restore in `frontend/src/data/unifiedBackup.ts`.
 
-## Data flow
+## Persistence
 
-UI events produce validated domain records. The workspace model is persisted as one versioned IndexedDB value. Derived dashboard metrics, budget usage, goal progress, and reports are calculated from the same stored transactions and plan records. They are not separate copies of transaction data.
+Database: `takaflow-local`, IndexedDB version 2.
 
-Money input is parsed to integer poisha before a record can be saved. UI aggregates are derived from these integer records. Forecasts and sample numbers are not silently added to actuals.
+Object stores:
+- `workspace`: original schema-v1 compatibility workspace, including the legacy transactions/budgets/goals shape.
+- `ledger`: schema-v2 ledger workspace containing functional currency, display currency, accounts, journal entries, dated exchange-rate quotes, reconciliation snapshots, budgets, goals and migration metadata.
 
-## Local persistence and backup
+The compatibility workspace is intentionally retained during the cutover. It is not an additional source of truth for the new account, transaction, budget or goal features.
 
-- Database: takaflow-local.
-- Object store: workspace.
-- Current workspace key: current.
-- Data schema version: 1.
-- JSON backups include the application name, schema version, export timestamp, and complete workspace data.
-- Restore validates the backup format and each record before replacing the current workspace.
-- CSV export is intended for transaction analysis and is not a full-restoration format.
+A schema-v3 backup packages the compatibility backup and complete ledger backup together. Restore validates both payloads before opening one IndexedDB read/write transaction over both object stores. The two stores are replaced together or the transaction aborts; a backup without a ledger removes the ledger key.
 
-IndexedDB data is scoped to the browser origin and browser profile. Clearing site data, using another browser profile, or moving to another device can make it unavailable. A backup stored separately is the recovery path.
+## Financial model
 
-## Not yet implemented
+- Monetary values are stored as safe integer minor units.
+- Each journal entry has postings that balance in the ledger's functional currency.
+- Accounts retain their own currency; foreign-currency activity uses dated manual quotes.
+- Dashboard and report totals use functional-currency valuation.
+- A budget is denominated in the workspace functional currency and aggregates posted expenses for the category/month.
+- A savings goal owns a separate asset reserve account in its own currency.
+- Goal deposits and withdrawals are transfers between a real asset account and the reserve account. They do not count as income or expenses.
+- Historical v1 goal savings figures are kept as legacy historical figures when linking a goal; they are not fabricated into an opening balance.
 
-- Authentication, user ownership, and remote database persistence.
-- PostgreSQL migrations and API CRUD endpoints for user records.
-- Multi-device synchronization, mutation outbox, idempotency, retries, conflict resolution, and recovery.
-- Bank or mobile-wallet integrations.
-- Account balances, opening balances, transfers, pending transactions, and reconciliation.
-- Safe-to-spend policy and cash-flow forecasts.
+## PWA
 
-These are separate security and product milestones, not switches that can safely be enabled by changing a configuration value.
+The manifest defines standalone display and app icons. The service worker is registered only in production, caches the application shell and static assets, and uses the cached shell as an offline navigation fallback. The app remains usable as a normal website if installation or service workers are unavailable.
 
-## Security boundaries
+The Vite base path is configurable so both root hosting and a GitHub Pages project path are supported. Static hosting serves only application files; personal financial records remain in local IndexedDB.
 
-- No bank passwords, payment credentials, or provider tokens are requested or stored.
-- Local browser persistence is not encrypted application storage. A person with access to the same unlocked browser profile may be able to access its records.
-- Never commit real financial data, backups, tokens, environment files, or credentials.
-- A future remote API must validate identity, authorization, ownership, rate limits, and audit requirements before exposing any personal records.
-- Schema migrations must be additive and tested before destructive changes.
+## Backend
+
+The Python 3.12 FastAPI backend is a separate foundation for deterministic allocation preview calculations. It does not currently own a database, authenticate users, store personal financial records, or synchronize browser data.
+
+## Not implemented
+
+- Authentication, account ownership and API authorization.
+- PostgreSQL persistence and migrations for user data.
+- Multi-device sync, mutation outbox, idempotency, retry logic, conflict resolution and recovery.
+- Bank and mobile-wallet integration.
+- Automated exchange-rate provider.
+- Native Android/iOS packaging.
+- Application-level encryption of local records.
+- Formal accounting review, independent security audit or penetration testing.
+
+These require separate design and validation; they cannot be safely enabled by flipping a deployment setting.

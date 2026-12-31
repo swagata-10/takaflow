@@ -1,75 +1,104 @@
 # TakaFlow
 
-TakaFlow is a private, local-first personal finance workspace focused on clear transaction records, practical monthly budgets, savings goals, and honest reporting.
+**A local-first personal finance workspace built around an auditable multi-currency ledger.**
 
-## Current delivery
+TakaFlow brings accounts, transactions, budgets, savings goals and reporting into one browser-based application. The goal is to make everyday money management clear without pretending to know balances or transactions that the user has not recorded.
 
-The current milestone is a usable single-device finance app. It is not a hosted multi-user product.
+## What is implemented
 
-### Working features
+### Financial workspace
+- Multi-currency asset and liability accounts.
+- Double-entry journal for income, expenses, transfers and opening balances.
+- Manual, dated exchange-rate quotes for foreign-currency activity.
+- Reconciliation snapshots that compare statements with the ledger without silently changing balances.
+- Transaction editing through reversal and replacement, preserving journal history.
+- Dashboard and reports based on posted ledger transactions.
 
+### Planning
+- Monthly budgets denominated in the ledger's functional currency.
+- Budget actuals derived from posted expense transactions and their functional-currency valuations.
+- Currency-specific savings goals with dedicated reserve accounts.
+- Goal deposits and withdrawals recorded as account-to-account transfers, not income or expenses.
+- Historical v1 savings figures retained as historical information during migration, never invented as current account assets.
+
+### Data ownership
+- Browser IndexedDB is the system of record.
+- One schema-v3 JSON backup contains the legacy compatibility workspace and the complete financial ledger.
+- Restore validates both data stores and writes them in one IndexedDB transaction.
+- Transaction CSV export supports spreadsheet analysis.
+- No cloud sync, bank connection, payment provider, or remote financial-data storage is enabled.
+
+### Phone experience
 - Responsive desktop and mobile layouts.
-- Transaction creation, editing, deletion, search, and income/expense filtering.
-- Transaction dates, categories, notes, and payment-method labels.
-- BDT amounts parsed into integer poisha before storage.
-- IndexedDB persistence in the current browser profile.
-- Monthly category budgets compared with recorded expenses.
-- Savings goals with editable targets and contribution tracking.
-- Reports for a selected month, including category totals and transaction statistics.
-- Full-workspace JSON backup and validated restore.
-- Transaction CSV export.
-- A data/settings screen explaining local storage and destructive actions.
-- Automated frontend and backend checks in GitHub Actions.
+- Installable Progressive Web App foundation with manifest, icons, service worker and offline application-shell caching.
+- Android/Chrome installation prompt and iOS Safari Add to Home Screen guidance.
+- The PWA is a web application, not a native APK or App Store package.
+- App code can be cached for offline use after an initial online visit. Personal data remains local to that browser installation.
 
-### Deliberate boundaries
+## Architecture
 
-- Records are stored in the browser that is currently being used. They do not automatically travel to another browser, profile, or device.
-- No user accounts, remote API persistence, cloud synchronization, bank connections, or mobile-wallet integrations are implemented.
-- Payment method labels are user-entered classifications, not live account balances.
-- Safe-to-spend is not shown. It needs a reliable account model, pending commitments, and timing rules before it can be calculated honestly.
-- Forecasts are not mixed into actual transaction history.
-- The backend allocation-preview endpoint remains an isolated calculation example. Its fixed-first allocation policy is provisional and is not used to move or reserve real money in the frontend.
+- Frontend: React 19, TypeScript, Vite 6.
+- Charts: Apache ECharts.
+- Browser persistence: IndexedDB.
+- Backend foundation: Python 3.12, FastAPI.
+- Tests: Vitest and Pytest.
 
-## Technology
+The FastAPI backend currently contains a separate allocation-preview example. It is not used to persist or synchronize personal finance records.
 
-- Frontend: React, TypeScript, Vite, Tailwind CSS
-- Charts: Apache ECharts
-- Local persistence: browser IndexedDB
-- Backend foundation: Python, FastAPI
-- Tests: Vitest, Pytest
+See [architecture notes](docs/architecture.md), [financial model](docs/financial-model-v2.md), and [financial rules](docs/financial-rules.md).
 
 ## Run locally
 
 Requirements: Node.js 22.12 or newer and npm.
 
-From the repository root:
-
-    cd frontend
-    npm install
-    npm run dev
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
 Open http://127.0.0.1:5173.
 
-The API calculation example can be run separately. Use Python 3.12, create and activate a virtual environment, then run:
+Run frontend tests and production build from the frontend directory:
 
-    python -m pip install -r backend/requirements.txt
-    uvicorn app.main:app --app-dir backend --reload
+```bash
+npm run test -- --run
+npm run build
+```
 
-The API is available at http://127.0.0.1:8000 and its documentation at http://127.0.0.1:8000/docs.
+Run backend tests from the repository root:
 
-## Tests and production build
+```bash
+python -m pip install -r backend/requirements.txt
+python -m pytest backend/tests
+```
 
-From the frontend directory:
+The API example can be started separately:
 
-    npm run test -- --run
-    npm run build
+```bash
+uvicorn app.main:app --app-dir backend --reload
+```
 
-From the repository root:
+## Hosting
 
-    python -m pytest backend/tests
+The frontend can be deployed as a static site. A GitHub Actions workflow is prepared for GitHub Pages project hosting at:
 
-## Data and backup guidance
+`https://swagata-10.github.io/takaflow/`
 
-The app stores its workspace in IndexedDB for the current browser origin and profile. Export a JSON backup regularly and keep it somewhere separate from the device. Restoring a backup replaces the current workspace after confirmation. CSV export is available for spreadsheet analysis, but CSV files cannot restore budgets and savings goals.
+The project-site build uses the `/takaflow/` base path. On GitHub Free, Pages requires a public repository. Publishing the repository also makes its source, branch history, pull requests, Actions logs and code visible to everyone. Review the repository's commit metadata and history before changing visibility.
 
-Private repository visibility is not a substitute for application security. Do not commit personal financial records, credentials, API keys, or backups.
+## Important limitations
+
+- Data stays in the browser profile and origin where it was entered. It does not automatically appear on another device.
+- Moving to a new device requires exporting and restoring the full schema-v3 backup.
+- Local IndexedDB is not encrypted application storage. Anyone with access to the same unlocked browser profile may be able to access the records.
+- Exchange rates are manual; no live FX provider is connected.
+- No authentication, cloud synchronization, bank/mobile-wallet integration, or native mobile wrapper is implemented.
+- The frontend has not been independently security-audited or penetration-tested.
+- This repository is a software project, not a regulated financial service or a source of financial advice.
+
+## Contributing and security
+
+Do not commit personal financial records, backup files, passwords, API keys, database files, or real `.env` files. The repository ignores local environment files and database exports, but contributors should still review changes before pushing.
+
+For a security concern, contact the repository owner privately rather than opening a public issue with exploit details.
