@@ -526,7 +526,6 @@ export default function App() {
   function navigate(page: PageId) {
     setActivePage(page);
     setMobileMenuOpen(false);
-    setSearch("");
   }
 
   function saveBudget(item: Budget) {

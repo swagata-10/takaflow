@@ -24,7 +24,7 @@ import {
   type Direction,
   type WorkspaceData,
 } from "../data/model";
-import type { LedgerAccount, ExchangeRateQuote } from "../data/ledger";
+import type { ExchangeRateQuote } from "../data/ledger";
 import {
   createLedgerTransaction,
   projectLedgerTransactions,

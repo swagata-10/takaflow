@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Upload,
   Wallet,
   X,
 } from "lucide-react";
@@ -332,7 +333,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
       rate = {
         id: newId("rate"),
         baseCurrencyCode: accountCurrency,
-        quoteCurrencyCode: workspace.ledgerCurrencyCode,
+        quoteCurrencyCode: ledgerCurrencyCode,
         rateNumerator: rational.numerator,
         rateDenominator: rational.denominator,
         effectiveAt: openingDate,
@@ -388,6 +389,8 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
       setFormError("Choose two different accounts.");
       return;
     }
+    const ledger = workspace;
+    const ledgerCurrencyCode = ledger.ledgerCurrencyCode;
 
     const fromAmount = parseAmountToMinorUnits(sourceAmount, sourceAccount.currencyCode);
     const toAmount = parseAmountToMinorUnits(
@@ -400,11 +403,11 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
     }
 
     function makeQuote(account: LedgerAccount, enteredRate: string, label: string): ExchangeRateQuote | null {
-      if (account.currencyCode === workspace.ledgerCurrencyCode) {
+      if (account.currencyCode === ledgerCurrencyCode) {
         return {
           id: newId("rate"),
           baseCurrencyCode: account.currencyCode,
-          quoteCurrencyCode: workspace.ledgerCurrencyCode,
+          quoteCurrencyCode: ledgerCurrencyCode,
           rateNumerator: 1,
           rateDenominator: 1,
           effectiveAt: transferDate,
@@ -419,7 +422,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
       return {
         id: newId("rate"),
         baseCurrencyCode: account.currencyCode,
-        quoteCurrencyCode: workspace.ledgerCurrencyCode,
+        quoteCurrencyCode: ledgerCurrencyCode,
         rateNumerator: rational.numerator,
         rateDenominator: rational.denominator,
         effectiveAt: transferDate,
@@ -435,13 +438,13 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
     if (!toRate) return;
 
     try {
-      const fxAccount = workspace.accounts.find((account) => account.id === "system-fx-adjustment");
+      const fxAccount = ledger.accounts.find((account) => account.id === "system-fx-adjustment");
       if (!fxAccount) throw new Error("The foreign-exchange adjustment account is missing.");
       const entry = createTransferEntry({
         id: newId("transfer"),
         date: transferDate,
         description: "Transfer · " + sourceAccount.name + " to " + destinationAccount.name,
-        functionalCurrencyCode: workspace.ledgerCurrencyCode,
+        functionalCurrencyCode: ledgerCurrencyCode,
         sourceAccount,
         destinationAccount,
         sourceAmountMinor: fromAmount,
@@ -450,7 +453,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
         destinationRate: toRate,
         fxAdjustmentAccount: fxAccount,
       });
-      const next = addJournalEntry(workspace, entry, [fromRate, toRate]);
+      const next = addJournalEntry(ledger, entry, [fromRate, toRate]);
       if (await persist(next, "Transfer recorded. Account balances have been updated.")) setDialog(null);
     } catch (reason) {
       setFormError(reason instanceof Error ? reason.message : "The transfer could not be recorded.");
