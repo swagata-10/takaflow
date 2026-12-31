@@ -362,9 +362,6 @@ export function addJournalEntry(
   if (workspace.entries.some((item) => item.id === entry.id)) {
     throw new Error("A journal entry with this ID already exists.");
   }
-  if (entry.functionalCurrencyCode !== workspace.ledgerCurrencyCode) {
-    throw new Error("Journal entries must use the workspace ledger currency.");
-  }
   const accounts = new Map(workspace.accounts.map((item) => [item.id, item]));
   validateJournalEntry(entry, accounts);
   const exchangeRates = [...workspace.exchangeRates];
@@ -401,8 +398,7 @@ export function recordReconciliation(
   if (!isSafeInteger(input.statementBalanceMinor)) throw new Error("Statement balance must be a safe integer.");
   if (input.note.length > 500) throw new Error("Reconciliation note is too long.");
 
-  const entriesAtStatementDate = workspace.entries.filter((entry) => entry.date <= input.statementDate);
-  const recordedBalanceMinor = calculateAccountBalanceMinor(account, entriesAtStatementDate);
+  const recordedBalanceMinor = calculateAccountBalanceMinor(account, workspace.entries);
   const differenceMinor = input.statementBalanceMinor - recordedBalanceMinor;
   const snapshot: ReconciliationSnapshot = {
     ...input,
@@ -486,17 +482,6 @@ export function accountBalance(
   return calculateAccountBalanceMinor(account, workspace.entries);
 }
 
-export function accountBalanceAsOf(
-  workspace: LedgerWorkspaceData,
-  accountId: string,
-  date: string,
-): number {
-  const account = workspace.accounts.find((item) => item.id === accountId);
-  if (!account) throw new Error("Account not found.");
-  if (!isDate(date)) throw new Error("Balance date must be a real ISO date.");
-  return calculateAccountBalanceMinor(account, workspace.entries.filter((entry) => entry.date <= date));
-}
-
 export function functionalValue(
   amountMinor: number,
   currencyCode: CurrencyCode,
@@ -549,4 +534,54 @@ export function validateLedgerBackup(value: unknown): LedgerWorkspaceData | null
     !Number.isFinite(Date.parse(value.exportedAt))
   ) return null;
   return validateLedgerWorkspace(value.data);
+}
+
+
+/**
+ * Copies a v1 BDT workspace into an existing BDT ledger without replacing
+ * accounts or entries the user has already created. Original v1 data remains
+ * untouched in its own IndexedDB object store.
+ */
+export function importLegacyWorkspaceIntoLedger(
+  current: LedgerWorkspaceData,
+  legacyWorkspace: WorkspaceData,
+  migratedAt = new Date().toISOString(),
+): LedgerWorkspaceData {
+  if (current.ledgerCurrencyCode !== "BDT") {
+    throw new Error("A BDT-only legacy workspace can only be imported into a BDT ledger.");
+  }
+  if (current.migration) throw new Error("The legacy workspace has already been imported.");
+  const migrated = migrateLegacyWorkspaceToLedger(legacyWorkspace, migratedAt);
+  const accounts = new Map(current.accounts.map((item) => [item.id, item]));
+  for (const account of migrated.accounts) {
+    const existing = accounts.get(account.id);
+    if (existing && JSON.stringify(existing) !== JSON.stringify(account)) {
+      throw new Error("A legacy import account conflicts with an existing account: " + account.id);
+    }
+    if (!existing) accounts.set(account.id, account);
+  }
+
+  const existingEntryIds = new Set(current.entries.map((entry) => entry.id));
+  for (const entry of migrated.entries) {
+    if (existingEntryIds.has(entry.id)) {
+      throw new Error("A legacy import journal ID already exists: " + entry.id);
+    }
+  }
+
+  const budgetIds = new Set(current.budgets.map((item) => item.id));
+  const goalIds = new Set(current.goals.map((item) => item.id));
+  return {
+    ...current,
+    accounts: [...accounts.values()],
+    entries: [...current.entries, ...migrated.entries],
+    budgets: [
+      ...current.budgets,
+      ...migrated.budgets.filter((item) => !budgetIds.has(item.id)),
+    ],
+    goals: [
+      ...current.goals,
+      ...migrated.goals.filter((item) => !goalIds.has(item.id)),
+    ],
+    migration: migrated.migration,
+  };
 }
