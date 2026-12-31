@@ -28,6 +28,7 @@ import {
 } from "../data/ledger";
 import {
   accountBalance,
+  accountBalanceAsOf,
   addJournalEntry,
   createAccountWithOpeningBalance,
   createEmptyLedgerWorkspace,
@@ -457,9 +458,10 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
 
   function beginReconciliation(account: LedgerAccount) {
     setFormError("");
+    const date = todayISO();
     setReconcileId(account.id);
-    setStatementBalance(amountInputString(accountBalance(workspace!, account.id), account.currencyCode));
-    setStatementDate(todayISO());
+    setStatementDate(date);
+    setStatementBalance(amountInputString(accountBalanceAsOf(workspace!, account.id, date), account.currencyCode));
     setReconcileNote("");
   }
 
@@ -805,10 +807,15 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
               <Field label="Statement balance">
                 <input autoFocus inputMode="decimal" value={statementBalance} onChange={(event) => setStatementBalance(event.target.value)} />
               </Field>
-              <Field label="Statement date"><input type="date" value={statementDate} max={todayISO()} onChange={(event) => setStatementDate(event.target.value)} /></Field>
+              <Field label="Statement date"><input type="date" value={statementDate} max={todayISO()} onChange={(event) => {
+                const date = event.target.value;
+                setStatementDate(date);
+                const selected = userAccounts.find((item) => item.id === reconcileId);
+                if (selected && date) setStatementBalance(amountInputString(accountBalanceAsOf(workspace, selected.id, date), selected.currencyCode));
+              }} /></Field>
               <Field label="Note (optional)"><textarea rows={3} maxLength={500} value={reconcileNote} onChange={(event) => setReconcileNote(event.target.value)} placeholder="Reference, statement details or discrepancy notes" /></Field>
               {formError && <p className="form-error" role="alert">{formError}</p>}
-              <div className="ledger-dialog-note"><CircleAlert size={15} />This saves a statement snapshot and shows the difference. It does not change the ledger or invent an adjustment.</div>
+              <div className="ledger-dialog-note"><CircleAlert size={15} />TakaFlow pre-fills the recorded balance as of the selected date. Adjust it to match the statement. This saves a snapshot and does not change ledger entries.</div>
               <div className="dialog-actions">
                 <button className="button-secondary" onClick={() => setReconcileId("")} type="button">Cancel</button>
                 <button className="button-primary" disabled={busy} type="submit"><ShieldCheck size={15} />Save reconciliation</button>

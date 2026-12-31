@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type LedgerAccount } from "./ledger";
 import {
   accountBalance,
+  addJournalEntry,
   createAccountWithOpeningBalance,
   createEmptyLedgerWorkspace,
   deactivateAccount,
@@ -146,6 +147,40 @@ describe("ledger workspace", () => {
     expect(reconciled.reconciliations[0].differenceMinor).toBe(-1000);
     expect(reconciled.accounts.find((account) => account.id === "cash")?.reconciliationRequired).toBe(true);
     expect(accountBalance(reconciled, "cash")).toBe(10000);
+  });
+
+  it("reconciles against the recorded balance as of the statement date", () => {
+    const initial = createEmptyLedgerWorkspace("BDT");
+    const withAccount = createAccountWithOpeningBalance(initial, {
+      account: {
+        id: "cash", name: "Cash", currencyCode: "BDT",
+        accountType: "asset", active: true, reconciliationRequired: true,
+      },
+      amountMinor: 10000,
+      date: "2026-12-01",
+      entryId: "opening-cash",
+    });
+    const withLaterExpense = addJournalEntry(withAccount, {
+      id: "expense-after-statement",
+      date: "2026-12-20",
+      description: "Later expense",
+      entryType: "transaction",
+      functionalCurrencyCode: "BDT",
+      status: "posted",
+      postings: [
+        { accountId: "system-fx-adjustment", amountMinor: 2000, functionalAmountMinor: 2000 },
+        { accountId: "cash", amountMinor: -2000, functionalAmountMinor: -2000 },
+      ],
+    });
+    const reconciled = recordReconciliation(withLaterExpense, {
+      id: "reconcile-mid-month", accountId: "cash", statementDate: "2026-12-15",
+      statementBalanceMinor: 10000, note: "Mid-month statement",
+      createdAt: "2026-12-31T12:00:00.000Z",
+    });
+
+    expect(reconciled.reconciliations[0].recordedBalanceMinor).toBe(10000);
+    expect(reconciled.reconciliations[0].differenceMinor).toBe(0);
+    expect(accountBalance(reconciled, "cash")).toBe(8000);
   });
 
   it("deactivates user accounts but protects system accounts", () => {

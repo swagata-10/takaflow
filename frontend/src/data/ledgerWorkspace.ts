@@ -398,7 +398,8 @@ export function recordReconciliation(
   if (!isSafeInteger(input.statementBalanceMinor)) throw new Error("Statement balance must be a safe integer.");
   if (input.note.length > 500) throw new Error("Reconciliation note is too long.");
 
-  const recordedBalanceMinor = calculateAccountBalanceMinor(account, workspace.entries);
+  const entriesAtStatementDate = workspace.entries.filter((entry) => entry.date <= input.statementDate);
+  const recordedBalanceMinor = calculateAccountBalanceMinor(account, entriesAtStatementDate);
   const differenceMinor = input.statementBalanceMinor - recordedBalanceMinor;
   const snapshot: ReconciliationSnapshot = {
     ...input,
@@ -480,6 +481,17 @@ export function accountBalance(
   const account = workspace.accounts.find((item) => item.id === accountId);
   if (!account) throw new Error("Account not found.");
   return calculateAccountBalanceMinor(account, workspace.entries);
+}
+
+export function accountBalanceAsOf(
+  workspace: LedgerWorkspaceData,
+  accountId: string,
+  date: string,
+): number {
+  const account = workspace.accounts.find((item) => item.id === accountId);
+  if (!account) throw new Error("Account not found.");
+  if (!isDate(date)) throw new Error("Balance date must be a real ISO date.");
+  return calculateAccountBalanceMinor(account, workspace.entries.filter((entry) => entry.date <= date));
 }
 
 export function functionalValue(
