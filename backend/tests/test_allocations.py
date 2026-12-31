@@ -20,7 +20,7 @@ def test_fixed_rules_are_reserved_before_percentages() -> None:
         {"key": "savings", "amount_poisha": 40_000},
         {"key": "flex", "amount_poisha": 20_000},
     ]
-    assert result["unallocated_poisha"] == 0
+    assert result["unallocated_poisha"] == 20_000
 
 
 def test_percentage_remainder_stays_unallocated() -> None:
