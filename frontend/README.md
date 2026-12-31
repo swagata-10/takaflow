@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Node.js 20.19+ or 22+
+- Node.js 22.12+
 - npm
 
 ## Run locally
