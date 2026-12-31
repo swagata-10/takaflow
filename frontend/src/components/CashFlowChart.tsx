@@ -19,7 +19,7 @@ export default function CashFlowChart({ period, onPeriodChange }: Props) {
       backgroundColor: "#13271e",
       borderColor: "#294637",
       textStyle: { color: "#edf5ee" },
-      valueFormatter: (value) => {
+      valueFormatter: (value: unknown) => {
         const numericValue = Array.isArray(value) ? Number(value[0]) : Number(value ?? 0);
         return "৳" + numericValue.toLocaleString("en-BD");
       },
