@@ -186,6 +186,11 @@ export function makeBackup(data: WorkspaceData, exportedAt = new Date().toISOStr
     app: "TakaFlow" as const,
     schemaVersion: 1 as const,
     exportedAt,
-    data,
+    data: {
+      schemaVersion: 1 as const,
+      transactions: data.transactions.map((item) => ({ ...item })),
+      budgets: data.budgets.map((item) => ({ ...item })),
+      goals: data.goals.map((item) => ({ ...item })),
+    },
   };
 }
