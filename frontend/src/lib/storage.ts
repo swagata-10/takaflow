@@ -1,9 +1,12 @@
 import { EMPTY_WORKSPACE, type WorkspaceData } from "../data/model";
+import { validateLedgerWorkspace, type LedgerWorkspaceData } from "../data/ledgerWorkspace";
 
 const DATABASE_NAME = "takaflow-local";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const STORE_NAME = "workspace";
 const WORKSPACE_KEY = "current";
+const LEDGER_STORE_NAME = "ledger";
+const LEDGER_WORKSPACE_KEY = "current";
 
 let databasePromise: Promise<IDBDatabase> | null = null;
 
@@ -20,6 +23,9 @@ function openDatabase(): Promise<IDBDatabase> {
         const database = request.result;
         if (!database.objectStoreNames.contains(STORE_NAME)) {
           database.createObjectStore(STORE_NAME);
+        }
+        if (!database.objectStoreNames.contains(LEDGER_STORE_NAME)) {
+          database.createObjectStore(LEDGER_STORE_NAME);
         }
       };
 
@@ -38,6 +44,7 @@ function openDatabase(): Promise<IDBDatabase> {
       };
 
       request.onblocked = () => {
+        databasePromise = null;
         reject(new Error("Local storage is busy in another tab. Close other TakaFlow tabs and retry."));
       };
     });
@@ -92,5 +99,40 @@ export async function saveWorkspace(workspace: WorkspaceData): Promise<void> {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error ?? new Error("Could not save local finance data."));
     transaction.onabort = () => reject(transaction.error ?? new Error("Saving local finance data was interrupted."));
+  });
+}
+
+
+/**
+ * The v2 ledger is stored separately from the v1 workspace. This keeps the
+ * existing transaction screens and backups intact until a fully tested cutover.
+ */
+export async function loadLedgerWorkspace(): Promise<unknown | null> {
+  const database = await openDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(LEDGER_STORE_NAME, "readonly");
+    const request = transaction.objectStore(LEDGER_STORE_NAME).get(LEDGER_WORKSPACE_KEY);
+
+    request.onsuccess = () => resolve(request.result ?? null);
+    request.onerror = () => reject(request.error ?? new Error("Could not read the account ledger."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Reading the account ledger was interrupted."));
+  });
+}
+
+export async function saveLedgerWorkspace(workspace: LedgerWorkspaceData): Promise<void> {
+  const validated = validateLedgerWorkspace(workspace);
+  if (!validated) {
+    throw new Error("The account ledger failed validation and was not written to local storage.");
+  }
+
+  const database = await openDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(LEDGER_STORE_NAME, "readwrite");
+    transaction.objectStore(LEDGER_STORE_NAME).put(validated, LEDGER_WORKSPACE_KEY);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Could not save the account ledger."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Saving the account ledger was interrupted."));
   });
 }
