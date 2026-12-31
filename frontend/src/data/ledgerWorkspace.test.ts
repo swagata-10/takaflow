@@ -206,6 +206,23 @@ describe("ledger workspace", () => {
     expect(validateLedgerWorkspace(migrated)).not.toBeNull();
   });
 
+  it("rejects journal entries using a different functional currency", () => {
+    const initial = createEmptyLedgerWorkspace("BDT");
+    const wrongCurrencyEntry = {
+      id: "wrong-currency",
+      date: "2026-12-31",
+      description: "Wrong currency",
+      entryType: "transaction" as const,
+      functionalCurrencyCode: "USD" as const,
+      status: "posted" as const,
+      postings: [
+        { accountId: "system-opening-equity", amountMinor: 100, functionalAmountMinor: 100 },
+        { accountId: "system-fx-adjustment", amountMinor: -100, functionalAmountMinor: -100 },
+      ],
+    };
+    expect(() => addJournalEntry(initial, wrongCurrencyEntry)).toThrow(/workspace ledger currency/);
+  });
+
   it("round-trips a versioned ledger backup and rejects malformed data", () => {
     const initial = createEmptyLedgerWorkspace("BDT");
     const backup = makeLedgerBackup(initial, "2026-12-31T12:00:00.000Z");

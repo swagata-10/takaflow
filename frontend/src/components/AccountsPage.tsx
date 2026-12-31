@@ -67,6 +67,18 @@ function newId(prefix: string): string {
   return prefix + "-" + id;
 }
 
+function parseNonNegativeAmount(value: string, currencyCode: string): number | null {
+  const normalized = value.trim();
+  if (normalized === "") return 0;
+  const zeroMatch = /^0(?:\.(\d+))?$/.exec(normalized);
+  if (zeroMatch) {
+    const fraction = zeroMatch[1] ?? "";
+    if (fraction.length > getCurrencyMetadata(currencyCode).minorUnits) return null;
+    if (/^0*$/.test(fraction)) return 0;
+  }
+  return parseAmountToMinorUnits(normalized, currencyCode);
+}
+
 function parseSignedAmount(value: string, currencyCode: string): number | null {
   const normalized = value.trim();
   if (normalized === "0" || normalized === "+0" || normalized === "-0") return 0;
@@ -284,7 +296,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
   async function importLegacyRecords() {
     if (!workspace || !canImportLegacy) return;
     if (!window.confirm(
-      "Copy your existing BDT transactions, budgets, and savings goals into the new ledger? This creates a separate ledger copy. Your current transaction workspace will remain untouched. The imported balance will be marked as unreconciled.",
+      "Copy your existing BDT transactions, budgets, and savings goals into the new ledger? Because the source workspace is BDT-only, the new ledger currency will be set to BDT even if you selected another currency while the ledger was empty. This creates a separate copy; your current transaction workspace remains untouched. The imported balance will be marked as unreconciled.",
     )) return;
     try {
       const migrated = migrateLegacyWorkspaceToLedger(legacyWorkspace);
@@ -312,9 +324,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
       setFormError("Give this account a name.");
       return;
     }
-    const parsedAmount = openingAmount.trim() === "" || /^0(?:\.0+)?$/.test(openingAmount.trim())
-      ? 0
-      : parseAmountToMinorUnits(openingAmount, accountCurrency);
+    const parsedAmount = parseNonNegativeAmount(openingAmount, accountCurrency);
     if (parsedAmount === null) {
       setFormError("Enter a valid positive opening balance using the selected currency's decimal precision.");
       return;
@@ -705,7 +715,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
               <Field label={"Opening balance (" + accountCurrency + ")"} hint="Leave blank or enter 0 if this account starts empty.">
                 <input inputMode="decimal" value={openingAmount} onChange={(event) => setOpeningAmount(event.target.value)} placeholder="0" />
               </Field>
-              {accountCurrency !== workspace.ledgerCurrencyCode && openingAmount.trim() !== "" && !/^0(?:\.0+)?$/.test(openingAmount.trim()) && (
+              {accountCurrency !== workspace.ledgerCurrencyCode && openingAmount.trim() !== "" && parseNonNegativeAmount(openingAmount, accountCurrency) !== 0 && (
                 <Field label={"Exchange rate · 1 " + accountCurrency + " = ? " + workspace.ledgerCurrencyCode} hint="Manual historical rate for valuing this opening balance. Up to six decimal places.">
                   <input inputMode="decimal" value={openingRate} onChange={(event) => setOpeningRate(event.target.value)} placeholder="e.g. 122.50" />
                 </Field>

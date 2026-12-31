@@ -362,6 +362,9 @@ export function addJournalEntry(
   if (workspace.entries.some((item) => item.id === entry.id)) {
     throw new Error("A journal entry with this ID already exists.");
   }
+  if (entry.functionalCurrencyCode !== workspace.ledgerCurrencyCode) {
+    throw new Error("Journal entries must use the workspace ledger currency.");
+  }
   const accounts = new Map(workspace.accounts.map((item) => [item.id, item]));
   validateJournalEntry(entry, accounts);
   const exchangeRates = [...workspace.exchangeRates];
