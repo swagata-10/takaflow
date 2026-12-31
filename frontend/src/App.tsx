@@ -297,7 +297,7 @@ export default function App() {
                 <MetricCard label="Total balance" amount="৳84,250.00" change="Across sample accounts" icon={Wallet} tone="lime" />
                 <MetricCard label="Income this month" amount="৳52,000.00" change="Illustrative monthly income" icon={ArrowDownLeft} />
                 <MetricCard label="Spent this month" amount="৳31,760.00" change="Illustrative monthly spending" icon={ArrowUpRight} />
-                <MetricCard label="Safe to spend" amount="৳12,490.00" change="Placeholder, not calculated" icon={CreditCard} tone="soft" />
+                <MetricCard label="Safe to spend" amount="Not calculated" change="Needs verified balances & commitments" icon={CreditCard} tone="soft" />
               </div>
               <div className="dashboard-grid">
                 <CashFlowChart period={period} onPeriodChange={setPeriod} />
