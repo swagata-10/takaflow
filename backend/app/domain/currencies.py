@@ -3,6 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+MAX_SAFE_INTEGER = 9_007_199_254_740_991
+
+
 @dataclass(frozen=True, slots=True)
 class Currency:
     code: str
@@ -47,6 +50,8 @@ def convert_minor_units(
     """
     if isinstance(amount_minor, bool) or not isinstance(amount_minor, int):
         raise ValueError("The source amount must be an integer number of minor units.")
+    if abs(amount_minor) > MAX_SAFE_INTEGER:
+        raise ValueError("The source amount exceeds the safe integer range.")
     if (
         isinstance(rate_numerator, bool)
         or not isinstance(rate_numerator, int)
@@ -54,8 +59,10 @@ def convert_minor_units(
         or not isinstance(rate_denominator, int)
         or rate_numerator <= 0
         or rate_denominator <= 0
+        or rate_numerator > MAX_SAFE_INTEGER
+        or rate_denominator > MAX_SAFE_INTEGER
     ):
-        raise ValueError("Exchange rates must be positive integers.")
+        raise ValueError("Exchange rates must be positive safe integers.")
 
     base = get_currency(base_currency_code)
     quote = get_currency(quote_currency_code)
@@ -65,4 +72,7 @@ def convert_minor_units(
     quotient, remainder = divmod(abs(numerator), denominator)
     if remainder * 2 >= denominator:
         quotient += 1
-    return sign * quotient
+    result = sign * quotient
+    if abs(result) > MAX_SAFE_INTEGER:
+        raise OverflowError("The converted amount exceeds the safe integer range.")
+    return result

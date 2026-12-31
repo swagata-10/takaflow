@@ -43,6 +43,11 @@ def test_conversion_rejects_boolean_and_invalid_rates() -> None:
         convert_minor_units(100, "USD", "BDT", 0, 1)
 
 
+def test_conversion_rejects_values_outside_the_frontend_safe_integer_range() -> None:
+    with pytest.raises(ValueError, match="safe integer"):
+        convert_minor_units(9_007_199_254_740_992, "USD", "BDT", 122, 1)
+
+
 def test_transfer_builds_balanced_cross_currency_journal() -> None:
     source = account("cash-usd", "USD", "asset")
     destination = account("wallet-eur", "EUR", "asset")

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal, Mapping
 
-from app.domain.currencies import convert_minor_units, get_currency
+from app.domain.currencies import MAX_SAFE_INTEGER, convert_minor_units, get_currency
 
 AccountType = Literal["asset", "liability", "equity", "income", "expense"]
 EntryType = Literal["transaction", "transfer", "opening_balance", "adjustment"]
@@ -85,14 +85,18 @@ def validate_journal_entry(
             isinstance(posting.amount_minor, bool)
             or not isinstance(posting.amount_minor, int)
             or posting.amount_minor == 0
+            or abs(posting.amount_minor) > MAX_SAFE_INTEGER
         ):
-            raise ValueError("Posting amounts must be non-zero integers.")
+            raise ValueError("Posting amounts must be non-zero safe integers.")
         if (
             isinstance(posting.functional_amount_minor, bool)
             or not isinstance(posting.functional_amount_minor, int)
+            or abs(posting.functional_amount_minor) > MAX_SAFE_INTEGER
         ):
-            raise ValueError("Functional posting amounts must be integers.")
+            raise ValueError("Functional posting amounts must be safe integers.")
         functional_total += posting.functional_amount_minor
+        if abs(functional_total) > MAX_SAFE_INTEGER:
+            raise OverflowError("Journal functional total exceeds the safe integer range.")
 
     if functional_total != 0:
         raise ValueError("Journal entry is not balanced in its functional currency.")
@@ -234,6 +238,7 @@ def calculate_account_balance_minor(
         for posting in entry.postings
         if posting.account_id == account.id
     )
-    if account.account_type in ("asset", "expense"):
-        return signed_total
-    return -signed_total
+    balance = signed_total if account.account_type in ("asset", "expense") else -signed_total
+    if abs(balance) > MAX_SAFE_INTEGER:
+        raise OverflowError("Account balance exceeds the safe integer range.")
+    return balance
