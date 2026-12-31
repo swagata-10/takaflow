@@ -13,7 +13,7 @@ describe("parseMoneyToPoisha", () => {
     expect(parseMoneyToPoisha("1.234")).toBeNull();
     expect(parseMoneyToPoisha("-10")).toBeNull();
     expect(parseMoneyToPoisha("0")).toBeNull();
-    expect(parseMoneyToPoisha("90071992547409")).toBeNull();
+    expect(parseMoneyToPoisha("90071992547410")).toBeNull();
   });
 });
 
