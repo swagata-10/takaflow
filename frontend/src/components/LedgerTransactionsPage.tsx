@@ -16,7 +16,6 @@ import {
   formatMinorUnits,
   getCurrencyMetadata,
   parseAmountToMinorUnits,
-  type CurrencyCode,
 } from "../lib/currency";
 import {
   EXPENSE_CATEGORIES,

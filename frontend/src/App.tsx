@@ -38,7 +38,7 @@ import {
   type WorkspaceData,
 } from "./data/model";
 import { formatMinorUnits, getCurrencyMetadata, type CurrencyCode } from "./lib/currency";
-import { projectLedgerTransactions, type LedgerTransactionView } from "./data/ledgerTransactions";
+import { projectLedgerTransactions } from "./data/ledgerTransactions";
 import { validateLedgerWorkspace } from "./data/ledgerWorkspace";
 import { formatMoney } from "./lib/money";
 import { makeUnifiedBackup, validateUnifiedBackup } from "./data/unifiedBackup";

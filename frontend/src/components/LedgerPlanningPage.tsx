@@ -518,7 +518,7 @@ export default function LedgerPlanningPage({
             <Field label="Goal name"><input maxLength={120} value={goalTitle} onChange={(event) => setGoalTitle(event.target.value)} placeholder="e.g. Emergency fund" /></Field>
             <div className="ledger-form-grid">
               <Field label={"Target (" + (goalDialog === "new" ? goalCurrency : (goalDialog as WorkspaceGoalV2).currencyCode) + ")"}><input inputMode="decimal" value={goalTarget} onChange={(event) => setGoalTarget(event.target.value)} placeholder="0.00" /></Field>
-              <Field label="Currency"><select value={goalDialog === "new" ? goalCurrency : (goalDialog as WorkspaceGoalV2).currencyCode} disabled={goalDialog !== "new"} onChange={(event) => setGoalCurrency(event.target.value as CurrencyCode)}>{listSupportedCurrencies().map((code) => <option key={code} value={code}>{code}</option>)}</select></Field>
+              <Field label="Currency"><select value={goalDialog === "new" ? goalCurrency : (goalDialog as WorkspaceGoalV2).currencyCode} disabled={goalDialog !== "new"} onChange={(event) => setGoalCurrency(event.target.value as CurrencyCode)}>{listSupportedCurrencies().map((currency) => <option key={currency.code} value={currency.code}>{currency.code} · {currency.name}</option>)}</select></Field>
             </div>
             <Field label="Target date (optional)"><input type="date" value={goalDate} onChange={(event) => setGoalDate(event.target.value)} /></Field>
             {error && <p className="form-error" role="alert">{error}</p>}
