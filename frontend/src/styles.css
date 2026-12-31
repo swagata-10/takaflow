@@ -624,3 +624,53 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .ledger-transactions-panel { padding: 14px 12px; }
   .ledger-transactions-table .row-actions { justify-content: flex-end; }
 }
+
+
+/* Foundation 2.3 · currency-aware planning */
+.ledger-planning-page { display: grid; gap: 17px; }
+.ledger-planning-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ledger-planning-panel { padding: 18px 19px; }
+.ledger-planning-toolbar, .ledger-goals-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.ledger-planning-toolbar { padding-bottom: 16px; border-bottom: 1px solid #edf0ed; }
+.ledger-planning-toolbar h2, .ledger-goals-toolbar h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink); font-size: 19px; letter-spacing: -.5px; }
+.ledger-planning-toolbar h2 span { display: inline-grid; min-width: 22px; height: 22px; place-items: center; padding: 0 6px; border-radius: 20px; color: #607166; background: #e9efea; font-size: 10px; font-weight: 650; }
+.ledger-planning-actions { display: flex; align-items: center; gap: 9px; }
+.ledger-budget-grid, .ledger-goal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.ledger-budget-card, .ledger-goal-card { min-width: 0; padding: 17px 18px; }
+.ledger-planning-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ledger-planning-card-top > strong { color: #35463b; font-size: 12px; font-weight: 680; }
+.ledger-budget-amount { display: block; margin: 17px 0 12px; color: var(--ink); font-size: 22px; font-weight: 730; letter-spacing: -.6px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ledger-budget-amount small { color: #909b93; font-size: 11px; font-weight: 450; letter-spacing: 0; }
+.ledger-budget-card .budget-remaining { margin-top: 10px; }
+.ledger-goals-toolbar { margin-top: 4px; }
+.ledger-goal-card .goal-title { margin: 15px 0 10px; color: #37473c; font-size: 15px; font-weight: 690; }
+.ledger-goal-card .goal-totals { margin-top: 14px; }
+.ledger-goal-card .goal-card-footer { align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 15px; }
+.ledger-goal-card .goal-card-footer > span { color: #758278; font-size: 10px; }
+.ledger-goal-card .goal-card-footer .row-actions { flex-wrap: wrap; }
+.legacy-goal-footnote { margin: 12px 0 0; color: #8c8171; font-size: 9px; line-height: 1.5; }
+.ledger-planning-page .legacy-import-banner { margin-bottom: 0; }
+.ledger-planning-page .legacy-reconciliation-notice { margin-bottom: 0; }
+.ledger-planning-page .ledger-form-grid { margin-top: 4px; }
+.pwa-status-banner { display: flex; align-items: center; gap: 12px; margin: 0 0 15px; padding: 11px 13px; border: 1px solid #e1e9e1; border-radius: 10px; background: #fbfdfb; }
+.pwa-status-banner.is-offline { border-color: #ebddca; background: #fffaf2; }
+.pwa-status-icon { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; color: #426d50; border-radius: 9px; background: #edf4ee; }
+.pwa-status-banner.is-offline .pwa-status-icon { color: #9b6a31; background: #f6ead8; }
+.pwa-status-copy { min-width: 0; flex: 1; display: grid; gap: 3px; }
+.pwa-status-copy strong { color: #405044; font-size: 10px; font-weight: 690; }
+.pwa-status-copy p { margin: 0; color: #89948b; font-size: 9px; line-height: 1.45; }
+.pwa-share-hint, .pwa-connectivity { display: inline-flex; align-items: center; gap: 5px; color: #617569; font-size: 9px; white-space: nowrap; }
+.pwa-status-banner .icon-button { flex: 0 0 28px; }
+@media (max-width: 800px) {
+  .ledger-planning-summary { grid-template-columns: 1fr; }
+  .ledger-planning-toolbar, .ledger-goals-toolbar { align-items: flex-start; flex-direction: column; }
+  .ledger-planning-actions { width: 100%; justify-content: space-between; }
+}
+@media (max-width: 620px) {
+  .ledger-budget-grid, .ledger-goal-grid { grid-template-columns: 1fr; }
+  .ledger-planning-panel { padding: 14px 12px; }
+  .pwa-status-banner { align-items: flex-start; gap: 9px; }
+  .pwa-status-banner .button-secondary { flex: 0 0 auto; }
+  .pwa-share-hint { white-space: normal; text-align: right; }
+  .ledger-goal-card .goal-card-footer .row-actions { width: 100%; }
+}

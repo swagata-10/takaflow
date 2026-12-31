@@ -30,7 +30,15 @@ jobs:
           node -e 'const r=require("/tmp/takaflow-npm-audit.json"); const rows=Object.entries(r.vulnerabilities ?? {}).map(([name,v])=>({package:name,severity:v.severity,direct:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,advisories:v.via.filter(x=>typeof x==="object").map(x=>({title:x.title,url:x.url}))})); console.log(JSON.stringify({totals:r.metadata?.vulnerabilities,packages:rows},null,2));'
           npm audit --audit-level=moderate
       - run: npm run test -- --run
-      - run: npm run build
+      - name: Build root-hosted web app
+        run: npm run build
+      - name: Verify GitHub Pages project-site base path
+        env:
+          VITE_BASE_PATH: /takaflow/
+        run: npm run build
+      - name: Verify precache asset manifest
+        run: |
+          node -e 'const fs=require("fs"); const path=require("path"); const manifest=require("./dist/build-manifest.json"); for (const entry of Object.values(manifest)) { for (const file of [entry.file, ...(entry.css || []), ...(entry.assets || [])]) { if (file && !fs.existsSync(path.join("dist", file))) throw new Error("Missing precache asset: " + file); } } console.log("Precache manifest and referenced assets verified.");'
 
   backend:
     name: Backend checks

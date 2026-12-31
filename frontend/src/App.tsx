@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   Activity,
   ArrowDownLeft,
@@ -11,11 +11,9 @@ import {
   CircleAlert,
   Download,
   FileJson,
-  Flag,
   Landmark,
   LayoutDashboard,
   Menu,
-  Pencil,
   Plus,
   ReceiptText,
   Settings2,
@@ -30,21 +28,23 @@ import type { EChartsOption } from "echarts";
 import ChartFrame from "./components/ChartFrame";
 import AccountsPage from "./components/AccountsPage";
 import LedgerTransactionsPage from "./components/LedgerTransactionsPage";
+import LedgerPlanningPage from "./components/LedgerPlanningPage";
+import PwaInstallPrompt from "./components/PwaInstallPrompt";
 import {
   EMPTY_WORKSPACE,
-  EXPENSE_CATEGORIES,
   makeBackup,
   validateWorkspaceBackup,
-  type Budget,
-  type Goal,
   type Transaction,
   type WorkspaceData,
 } from "./data/model";
 import { formatMinorUnits, getCurrencyMetadata, type CurrencyCode } from "./lib/currency";
-import { projectLedgerTransactions, type LedgerTransactionView } from "./data/ledgerTransactions";
+import { projectLedgerTransactions } from "./data/ledgerTransactions";
 import { validateLedgerWorkspace } from "./data/ledgerWorkspace";
-import { formatMoney, parseMoneyToPoisha } from "./lib/money";
-import { loadLedgerWorkspace, loadWorkspace, saveWorkspace } from "./lib/storage";
+import { formatMoney } from "./lib/money";
+import { makeUnifiedBackup, validateUnifiedBackup } from "./data/unifiedBackup";
+import { ledgerGoalBalance } from "./data/ledgerPlanning";
+import type { LedgerWorkspaceData } from "./data/ledgerWorkspace";
+import { loadLedgerWorkspace, loadWorkspace, saveUnifiedWorkspaces, saveWorkspace } from "./lib/storage";
 
 type PageId = "overview" | "transactions" | "accounts" | "budgets" | "goals" | "reports" | "settings";
 type SaveState = "loading" | "saving" | "saved" | "error";
@@ -68,12 +68,6 @@ function todayISO(): string {
 
 function currentMonth(): string {
   return todayISO().slice(0, 7);
-}
-
-function newId(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : "tf-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
 }
 
 function dateLabel(value: string): string {
@@ -259,182 +253,11 @@ function EmptyState({
   );
 }
 
-function BudgetModal({
-  initial,
-  month,
-  onClose,
-  onSave,
-}: {
-  initial?: Budget;
-  month: string;
-  onClose: () => void;
-  onSave: (budget: Budget) => void;
-}) {
-  const [category, setCategory] = useState(initial?.category ?? EXPENSE_CATEGORIES[0]);
-  const [limit, setLimit] = useState(initial ? (initial.limitPoisha / 100).toFixed(2) : "");
-  const [budgetMonth, setBudgetMonth] = useState(initial?.month ?? month);
-  const [error, setError] = useState("");
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const limitPoisha = parseMoneyToPoisha(limit);
-    if (limitPoisha === null) {
-      setError("Enter a positive budget amount with up to two decimal places.");
-      return;
-    }
-    if (!budgetMonth) {
-      setError("Choose a month for this budget.");
-      return;
-    }
-    onSave({ id: initial?.id ?? newId(), category, month: budgetMonth, limitPoisha });
-  }
-
-  return (
-    <div className="modal-backdrop">
-      <section className="dialog dialog-narrow" role="dialog" aria-modal="true" aria-labelledby="budget-dialog-title">
-        <div className="dialog-heading">
-          <div><p className="eyebrow">MONTHLY PLAN</p><h2 id="budget-dialog-title">{initial ? "Edit budget" : "Set a budget"}</h2></div>
-          <button className="icon-button" onClick={onClose} aria-label="Close dialog" type="button"><X size={18} /></button>
-        </div>
-        <form onSubmit={submit}>
-          <label className="field-label">Category
-            <select value={category} onChange={(event) => setCategory(event.target.value)}>
-              {EXPENSE_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
-            </select>
-          </label>
-          <label className="field-label">Monthly limit (BDT)
-            <div className="currency-input"><span>৳</span><input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} placeholder="0.00" /></div>
-          </label>
-          <label className="field-label">Month <input type="month" value={budgetMonth} onChange={(event) => setBudgetMonth(event.target.value)} /></label>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="dialog-actions">
-            <button className="button-secondary" type="button" onClick={onClose}>Cancel</button>
-            <button className="button-primary" type="submit"><Check size={16} />Save budget</button>
-          </div>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-function GoalModal({
-  initial,
-  onClose,
-  onSave,
-}: {
-  initial?: Goal;
-  onClose: () => void;
-  onSave: (goal: Goal) => void;
-}) {
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [target, setTarget] = useState(initial ? (initial.targetPoisha / 100).toFixed(2) : "");
-  const [saved, setSaved] = useState(initial ? (initial.savedPoisha / 100).toFixed(2) : "0");
-  const [targetDate, setTargetDate] = useState(initial?.targetDate ?? "");
-  const [error, setError] = useState("");
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const targetPoisha = parseMoneyToPoisha(target);
-    const savedPoisha = saved.trim() === "0" || saved.trim() === "0.00" ? 0 : parseMoneyToPoisha(saved);
-    if (!title.trim()) {
-      setError("Give your goal a name.");
-      return;
-    }
-    if (targetPoisha === null || savedPoisha === null) {
-      setError("Enter valid target and saved amounts. Saved can be zero.");
-      return;
-    }
-    onSave({
-      id: initial?.id ?? newId(),
-      title: title.trim(),
-      targetPoisha,
-      savedPoisha,
-      targetDate,
-      createdAt: initial?.createdAt ?? todayISO(),
-    });
-  }
-
-  return (
-    <div className="modal-backdrop">
-      <section className="dialog dialog-narrow" role="dialog" aria-modal="true" aria-labelledby="goal-dialog-title">
-        <div className="dialog-heading">
-          <div><p className="eyebrow">SAVINGS PLAN</p><h2 id="goal-dialog-title">{initial ? "Edit goal" : "Create a goal"}</h2></div>
-          <button className="icon-button" onClick={onClose} aria-label="Close dialog" type="button"><X size={18} /></button>
-        </div>
-        <form onSubmit={submit}>
-          <label className="field-label">Goal name
-            <input maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Emergency fund" />
-          </label>
-          <div className="field-grid">
-            <label className="field-label">Target (BDT)
-              <div className="currency-input"><span>৳</span><input inputMode="decimal" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="50000" /></div>
-            </label>
-            <label className="field-label">Already saved (BDT)
-              <div className="currency-input"><span>৳</span><input inputMode="decimal" value={saved} onChange={(event) => setSaved(event.target.value)} placeholder="0" /></div>
-            </label>
-          </div>
-          <label className="field-label">Target date <span className="optional-label">Optional</span>
-            <input type="date" value={targetDate} onChange={(event) => setTargetDate(event.target.value)} />
-          </label>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="dialog-actions">
-            <button className="button-secondary" type="button" onClick={onClose}>Cancel</button>
-            <button className="button-primary" type="submit"><Check size={16} />Save goal</button>
-          </div>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-function ContributionModal({
-  goal,
-  onClose,
-  onSave,
-}: {
-  goal: Goal;
-  onClose: () => void;
-  onSave: (amountPoisha: number) => void;
-}) {
-  const [amount, setAmount] = useState("");
-  const [error, setError] = useState("");
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = parseMoneyToPoisha(amount);
-    if (value === null || !Number.isSafeInteger(goal.savedPoisha + value)) {
-      setError("Enter a valid positive contribution.");
-      return;
-    }
-    onSave(value);
-  }
-
-  return (
-    <div className="modal-backdrop">
-      <section className="dialog dialog-narrow" role="dialog" aria-modal="true" aria-labelledby="contribution-dialog-title">
-        <div className="dialog-heading">
-          <div><p className="eyebrow">ADD PROGRESS</p><h2 id="contribution-dialog-title">{goal.title}</h2></div>
-          <button className="icon-button" onClick={onClose} aria-label="Close dialog" type="button"><X size={18} /></button>
-        </div>
-        <p className="dialog-context">Currently saved: <strong>{formatMoney(goal.savedPoisha)}</strong></p>
-        <form onSubmit={submit}>
-          <label className="field-label">Contribution (BDT)
-            <div className="currency-input"><span>৳</span><input autoFocus inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></div>
-          </label>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="dialog-actions">
-            <button className="button-secondary" type="button" onClick={onClose}>Cancel</button>
-            <button className="button-primary" type="submit"><Plus size={16} />Add contribution</button>
-          </div>
-        </form>
-      </section>
-    </div>
-  );
-}
-
 export default function App() {
   const [activePage, setActivePage] = useState<PageId>("overview");
   const [workspace, setWorkspace] = useState<WorkspaceData>(EMPTY_WORKSPACE);
+  const [ledgerSnapshot, setLedgerSnapshot] = useState<LedgerWorkspaceData | null>(null);
+  const ledgerSnapshotRef = useRef<LedgerWorkspaceData | null>(null);
   const workspaceRef = useRef<WorkspaceData>(EMPTY_WORKSPACE);
   const legacyWorkspaceRef = useRef<WorkspaceData>(EMPTY_WORKSPACE);
   const ledgerBackedRef = useRef(false);
@@ -445,12 +268,9 @@ export default function App() {
   const [storageError, setStorageError] = useState("");
   const [notice, setNotice] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [budgetModal, setBudgetModal] = useState<Budget | "new" | null>(null);
-  const [goalModal, setGoalModal] = useState<Goal | "new" | null>(null);
-  const [contributionGoal, setContributionGoal] = useState<Goal | null>(null);
-  const [budgetMonth, setBudgetMonth] = useState(currentMonth());
   const [reportMonth, setReportMonth] = useState(currentMonth());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const unifiedFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -466,6 +286,8 @@ export default function App() {
           }
           ledgerBackedRef.current = true;
           ledgerMigrationRef.current = Boolean(ledger.migration);
+          ledgerSnapshotRef.current = ledger;
+          setLedgerSnapshot(ledger);
           setLedgerCurrencyCode(ledger.ledgerCurrencyCode);
           view = { ...legacyData, transactions: projectLedgerTransactions(ledger) };
         }
@@ -489,35 +311,13 @@ export default function App() {
     window.setTimeout(() => setNotice(""), 3400);
   }
 
-  function commit(update: (current: WorkspaceData) => WorkspaceData) {
-    const next = update(workspaceRef.current);
-    const legacyNext: WorkspaceData = {
-      ...legacyWorkspaceRef.current,
-      budgets: next.budgets,
-      goals: next.goals,
-    };
-    legacyWorkspaceRef.current = legacyNext;
-    const viewNext = ledgerBackedRef.current
-      ? { ...next, transactions: workspaceRef.current.transactions }
-      : { ...next, transactions: legacyNext.transactions };
-    workspaceRef.current = viewNext;
-    setWorkspace(viewNext);
-    setSaveState("saving");
-    saveWorkspace(legacyNext)
-      .then(() => {
-        setSaveState("saved");
-        setStorageError("");
-      })
-      .catch((error: unknown) => {
-        setSaveState("error");
-        setStorageError(error instanceof Error ? error.message : "The change could not be saved.");
-      });
-  }
-
-  const handleLedgerChange = useCallback((transactions: LedgerTransactionView[], currencyCode: CurrencyCode, legacyImported: boolean) => {
+  const handleLedgerChange = useCallback((ledger: LedgerWorkspaceData) => {
     ledgerBackedRef.current = true;
-    ledgerMigrationRef.current = legacyImported;
-    setLedgerCurrencyCode(currencyCode);
+    ledgerMigrationRef.current = Boolean(ledger.migration);
+    ledgerSnapshotRef.current = ledger;
+    setLedgerSnapshot(ledger);
+    setLedgerCurrencyCode(ledger.ledgerCurrencyCode);
+    const transactions = projectLedgerTransactions(ledger);
     const next = { ...workspaceRef.current, transactions };
     workspaceRef.current = next;
     setWorkspace(next);
@@ -526,58 +326,6 @@ export default function App() {
   function navigate(page: PageId) {
     setActivePage(page);
     setMobileMenuOpen(false);
-  }
-
-  function saveBudget(item: Budget) {
-    const duplicate = workspaceRef.current.budgets.find((budget) =>
-      budget.category === item.category && budget.month === item.month && budget.id !== item.id,
-    );
-    commit((current) => ({
-      ...current,
-      budgets: duplicate
-        ? current.budgets.map((budget) => budget.id === duplicate.id ? { ...item, id: duplicate.id } : budget)
-        : current.budgets.some((budget) => budget.id === item.id)
-          ? current.budgets.map((budget) => budget.id === item.id ? item : budget)
-          : [...current.budgets, item],
-    }));
-    setBudgetModal(null);
-    notify(duplicate ? "Existing category budget updated." : "Budget saved.");
-  }
-
-  function deleteBudget(item: Budget) {
-    if (!window.confirm("Remove the " + item.category + " budget for " + monthLabel(item.month) + "?")) return;
-    commit((current) => ({ ...current, budgets: current.budgets.filter((budget) => budget.id !== item.id) }));
-    notify("Budget removed.");
-  }
-
-  function saveGoal(item: Goal) {
-    commit((current) => ({
-      ...current,
-      goals: current.goals.some((goal) => goal.id === item.id)
-        ? current.goals.map((goal) => goal.id === item.id ? item : goal)
-        : [item, ...current.goals],
-    }));
-    setGoalModal(null);
-    notify("Savings goal saved.");
-  }
-
-  function deleteGoal(item: Goal) {
-    if (!window.confirm("Delete the “" + item.title + "” savings goal?")) return;
-    commit((current) => ({ ...current, goals: current.goals.filter((goal) => goal.id !== item.id) }));
-    notify("Savings goal deleted.");
-  }
-
-  function addContribution(amountPoisha: number) {
-    if (!contributionGoal) return;
-    const targetId = contributionGoal.id;
-    commit((current) => ({
-      ...current,
-      goals: current.goals.map((goal) => goal.id === targetId
-        ? { ...goal, savedPoisha: goal.savedPoisha + amountPoisha }
-        : goal),
-    }));
-    setContributionGoal(null);
-    notify("Contribution added to your goal.");
   }
 
   const monthTransactions = useMemo(
@@ -592,22 +340,29 @@ export default function App() {
     [workspace.transactions, ledgerCurrencyCode],
   );
 
-  const budgetTransactions = ledgerCurrencyCode === "BDT" && ledgerBackedRef.current &&
-    (ledgerMigrationRef.current || legacyWorkspaceRef.current.transactions.length === 0)
-    ? workspace.transactions
-    : legacyWorkspaceRef.current.transactions;
+  const budgetRows = useMemo(() => {
+    if (!ledgerSnapshot) return [];
+    const transactions = projectLedgerTransactions(ledgerSnapshot);
+    return ledgerSnapshot.budgets
+      .filter((budget) => budget.month === currentMonth())
+      .map((budget) => {
+        const spent = transactions
+          .filter((item) => item.direction === "expense" && item.category === budget.category && item.date.slice(0, 7) === budget.month)
+          .reduce((sum, item) => sum + item.functionalAmountMinor, 0);
+        return { ...budget, limitPoisha: budget.limitMinor, spent, remaining: budget.limitMinor - spent };
+      })
+      .sort((a, b) => b.spent / b.limitMinor - a.spent / a.limitMinor);
+  }, [ledgerSnapshot]);
 
-  const budgetRows = useMemo(() => workspace.budgets
-    .filter((budget) => budget.month === budgetMonth)
-    .map((budget) => {
-      const spent = budgetTransactions
-        .filter((item) => item.direction === "expense" && item.category === budget.category && item.date.slice(0, 7) === budget.month)
-        .reduce((sum, item) => sum + (item.functionalAmountMinor ?? item.amountPoisha), 0);
-      return { ...budget, spent, remaining: budget.limitPoisha - spent };
-    })
-    .sort((a, b) => b.spent / b.limitPoisha - a.spent / a.limitPoisha), [workspace.budgets, budgetTransactions, budgetMonth]);
+  const goalRows = useMemo(() => {
+    if (!ledgerSnapshot) return [];
+    return ledgerSnapshot.goals.map((goal) => ({
+      ...goal,
+      balanceMinor: ledgerGoalBalance(ledgerSnapshot, goal),
+    }));
+  }, [ledgerSnapshot]);
 
-  const reportTransactions = useMemo(
+    const reportTransactions = useMemo(
     () => workspace.transactions.filter((item) => item.date.slice(0, 7) === reportMonth),
     [workspace.transactions, reportMonth],
   );
@@ -615,6 +370,64 @@ export default function App() {
   const reportExpenses = totalFor(reportTransactions, "expense");
   const categorySpend = sumByCategory(reportTransactions);
   const recentTransactions = [...workspace.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+
+  async function exportUnifiedJson() {
+    try {
+      const backup = makeUnifiedBackup(legacyWorkspaceRef.current, ledgerSnapshotRef.current);
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "takaflow-full-backup-" + todayISO() + ".json";
+      anchor.click();
+      URL.revokeObjectURL(url);
+      notify("Full TakaFlow backup exported.");
+    } catch (reason) {
+      notify(reason instanceof Error ? reason.message : "The full backup could not be exported.");
+    }
+  }
+
+  async function importUnifiedJson(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      if (file.size > 30 * 1024 * 1024) {
+        notify("The full backup is larger than the 30 MB import limit.");
+        return;
+      }
+      const parsed: unknown = JSON.parse(await file.text());
+      const restored = validateUnifiedBackup(parsed);
+      if (!restored) {
+        notify("This is not a valid TakaFlow schema-v3 full backup. No data was changed.");
+        return;
+      }
+      if (!window.confirm("Restore both TakaFlow workspaces from this full backup? Both the legacy workspace and the financial ledger will be replaced together. This cannot be undone without another backup.")) return;
+
+      setSaveState("saving");
+      await saveUnifiedWorkspaces(restored.legacyWorkspace, restored.ledgerWorkspace);
+      legacyWorkspaceRef.current = restored.legacyWorkspace;
+      ledgerSnapshotRef.current = restored.ledgerWorkspace;
+      setLedgerSnapshot(restored.ledgerWorkspace);
+      ledgerBackedRef.current = restored.ledgerWorkspace !== null;
+      ledgerMigrationRef.current = Boolean(restored.ledgerWorkspace?.migration);
+      const currencyCode = restored.ledgerWorkspace?.ledgerCurrencyCode ?? "BDT";
+      setLedgerCurrencyCode(currencyCode);
+      const transactions = restored.ledgerWorkspace
+        ? projectLedgerTransactions(restored.ledgerWorkspace)
+        : restored.legacyWorkspace.transactions;
+      const view = { ...restored.legacyWorkspace, transactions };
+      workspaceRef.current = view;
+      setWorkspace(view);
+      setSaveState("saved");
+      setStorageError("");
+      notify("Full TakaFlow workspace restored atomically.");
+    } catch (reason) {
+      setSaveState("error");
+      notify(reason instanceof Error ? reason.message : "The full backup could not be restored.");
+    } finally {
+      event.target.value = "";
+    }
+  }
 
   function exportJson() {
     const backup = makeBackup(legacyWorkspaceRef.current);
@@ -788,19 +601,18 @@ export default function App() {
             </div>
           )}
           {notice && <div className="toast" role="status"><Check size={16} />{notice}<button aria-label="Dismiss" onClick={() => setNotice("")} type="button"><X size={15} /></button></div>}
+          <PwaInstallPrompt />
 
           <div className="date-line"><CalendarDays size={14} />{dateToday}</div>
           <PageHeading
             eyebrow={pageMeta[activePage].eyebrow}
             title={pageMeta[activePage].title}
             description={pageMeta[activePage].description}
-            action={activePage === "overview" || activePage === "budgets" || activePage === "goals" ? (
+            action={activePage === "overview" ? (
               <button className="button-primary" onClick={() => {
-                if (activePage === "budgets") setBudgetModal("new");
-                else if (activePage === "goals") setGoalModal("new");
-                else navigate("transactions");
+                navigate("transactions");
               }} type="button">
-                <Plus size={17} />{activePage === "budgets" ? "Create budget" : activePage === "goals" ? "New savings goal" : "Add transaction"}
+                <Plus size={17} />Add transaction
               </button>
             ) : undefined}
           />
@@ -851,16 +663,16 @@ export default function App() {
                     <button className="text-link" onClick={() => navigate("budgets")} type="button">View all <span>→</span></button>
                   </div>
                   {budgetRows.length === 0 ? (
-                    <EmptyState icon={ChartPie} title="No budgets set" description="Create a monthly limit to keep an eye on a spending category." action={<button className="button-secondary compact" onClick={() => setBudgetModal("new")} type="button"><Plus size={14} />Set a budget</button>} />
+                    <EmptyState icon={ChartPie} title="No budgets set" description="Create a monthly limit against posted spending in your ledger currency." action={<button className="button-secondary compact" onClick={() => navigate("budgets")} type="button"><Plus size={14} />Set a budget</button>} />
                   ) : (
                     <div className="snapshot-list">
                       {budgetRows.slice(0, 4).map((row) => {
                         const percent = Math.min(100, Math.round(row.spent / row.limitPoisha * 100));
                         return (
                           <div className="snapshot-item" key={row.id}>
-                            <div className="snapshot-top"><strong>{row.category}</strong><span>{formatMoney(row.spent)} <small>/ {formatMoney(row.limitPoisha)}</small></span></div>
+                            <div className="snapshot-top"><strong>{row.category}</strong><span>{formatMinorUnits(row.spent, ledgerCurrencyCode)} <small>/ {formatMinorUnits(row.limitPoisha, ledgerCurrencyCode)}</small></span></div>
                             <div className="progress-track"><span className={row.spent > row.limitPoisha ? "over" : ""} style={{ width: percent + "%" }} /></div>
-                            <small className="snapshot-caption">{row.remaining >= 0 ? formatMoney(row.remaining) + " left" : formatMoney(Math.abs(row.remaining)) + " over budget"}</small>
+                            <small className="snapshot-caption">{row.remaining >= 0 ? formatMinorUnits(row.remaining, ledgerCurrencyCode) + " left" : formatMinorUnits(Math.abs(row.remaining), ledgerCurrencyCode) + " over budget"}</small>
                           </div>
                         );
                       })}
@@ -895,17 +707,17 @@ export default function App() {
                     <div><p className="eyebrow">FUTURE YOU</p><h2>Savings goals</h2></div>
                     <button className="text-link" onClick={() => navigate("goals")} type="button">View all <span>→</span></button>
                   </div>
-                  {workspace.goals.length === 0 ? (
-                    <EmptyState icon={Flag} title="Nothing set aside yet" description="Create a goal and track your progress as you save." action={<button className="button-secondary compact" onClick={() => setGoalModal("new")} type="button"><Plus size={14} />Create a goal</button>} />
+                  {goalRows.length === 0 ? (
+                    <EmptyState icon={Target} title="Nothing set aside yet" description="Create a goal with its own currency-denominated reserve and journal-backed transfers." action={<button className="button-secondary compact" onClick={() => navigate("goals")} type="button"><Plus size={14} />Create a goal</button>} />
                   ) : (
                     <div className="goal-mini-list">
-                      {workspace.goals.slice(0, 3).map((goal) => {
-                        const percent = Math.min(100, Math.round(goal.savedPoisha / goal.targetPoisha * 100));
+                      {goalRows.slice(0, 3).map((goal) => {
+                        const percent = Math.min(100, Math.round(goal.balanceMinor / goal.targetMinor * 100));
                         return (
                           <div className="goal-mini" key={goal.id}>
                             <div className="snapshot-top"><strong>{goal.title}</strong><span>{percent}%</span></div>
                             <div className="progress-track"><span style={{ width: percent + "%" }} /></div>
-                            <small>{formatMoney(goal.savedPoisha)} saved of {formatMoney(goal.targetPoisha)}</small>
+                            <small>{formatMinorUnits(goal.balanceMinor, goal.currencyCode)} saved of {formatMinorUnits(goal.targetMinor, goal.currencyCode)}</small>
                           </div>
                         );
                       })}
@@ -929,79 +741,23 @@ export default function App() {
           {activePage === "accounts" && <AccountsPage legacyWorkspace={legacyWorkspaceRef.current} onNotice={notify} onLedgerChange={handleLedgerChange} />}
 
           {activePage === "budgets" && (
-            <>
-              <div className="period-toolbar">
-                <label className="month-select"><CalendarDays size={16} /><input aria-label="Budget month" type="month" value={budgetMonth} onChange={(event) => setBudgetMonth(event.target.value)} /></label>
-                <span className="period-note">{ledgerCurrencyCode !== "BDT" ? "Budgets remain BDT-only during this transition; non-BDT ledger transactions will be integrated in Foundation 2.3." : ledgerMigrationRef.current ? "Budgets use imported BDT ledger activity and recorded expenses." : legacyWorkspaceRef.current.transactions.length > 0 ? "Budgets still use your original BDT transactions. Import them into Transactions to connect the ledger." : "Budgets use recorded BDT ledger expenses."}</span>
-              </div>
-              {budgetRows.length === 0 ? (
-                <section className="panel"><EmptyState icon={ChartPie} title="No budgets for this month" description="Give one spending category a limit. You can adjust it whenever your plans change." action={<button className="button-primary" onClick={() => setBudgetModal("new")} type="button"><Plus size={16} />Create your first budget</button>} /></section>
-              ) : (
-                <>
-                  <div className="budget-summary-grid">
-                    <MetricCard label="Planned spending" amount={formatMoney(budgetRows.reduce((sum, item) => sum + item.limitPoisha, 0))} helper={monthLabel(budgetMonth)} icon={Flag} tone="neutral" />
-                    <MetricCard label="Recorded spending" amount={formatMoney(budgetRows.reduce((sum, item) => sum + item.spent, 0))} helper="Across budgeted categories" icon={ArrowUpRight} tone="rose" />
-                    <MetricCard label="Remaining" amount={formatMoney(budgetRows.reduce((sum, item) => sum + item.remaining, 0))} helper="Can be negative when over budget" icon={Wallet} tone="green" />
-                  </div>
-                  <div className="budget-grid">
-                    {budgetRows.map((item) => {
-                      const percent = Math.round(item.spent / item.limitPoisha * 100);
-                      const status = item.spent > item.limitPoisha ? "over" : percent >= 85 ? "near" : "good";
-                      return (
-                        <article className="panel budget-card" key={item.id}>
-                          <div className="budget-card-top">
-                            <span className="budget-category-icon"><ChartPie size={18} /></span>
-                            <div className="row-actions">
-                              <button className="icon-button" onClick={() => setBudgetModal(item)} type="button" aria-label={"Edit " + item.category + " budget"}><Pencil size={15} /></button>
-                              <button className="icon-button danger-icon" onClick={() => deleteBudget(item)} type="button" aria-label={"Delete " + item.category + " budget"}><Trash2 size={15} /></button>
-                            </div>
-                          </div>
-                          <p className="budget-category-name">{item.category}</p>
-                          <strong className="budget-amount">{formatMoney(item.spent)} <small>of {formatMoney(item.limitPoisha)}</small></strong>
-                          <div className="progress-track budget-progress"><span className={status} style={{ width: Math.min(100, percent) + "%" }} /></div>
-                          <div className="budget-status"><span className={"status-pill " + status}>{item.spent > item.limitPoisha ? "Over limit" : percent >= 85 ? "Close to limit" : "On track"}</span><strong>{percent}%</strong></div>
-                          <p className="budget-remaining">{item.remaining >= 0 ? formatMoney(item.remaining) + " remaining" : formatMoney(Math.abs(item.remaining)) + " above limit"}</p>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </>
+            <LedgerPlanningPage
+              mode="budgets"
+              legacyWorkspace={legacyWorkspaceRef.current}
+              onOpenAccounts={() => navigate("accounts")}
+              onNotice={notify}
+              onLedgerChange={handleLedgerChange}
+            />
           )}
 
-          {activePage === "goals" && ledgerCurrencyCode !== "BDT" && <div className="legacy-reconciliation-notice"><CircleAlert size={17} /><span><strong>Goals remain BDT-denominated.</strong> They are not converted into {ledgerCurrencyCode}; multi-currency goal integration is scheduled for Foundation 2.3.</span></div>}
-
           {activePage === "goals" && (
-            workspace.goals.length === 0 ? (
-              <section className="panel"><EmptyState icon={Target} title="Your next milestone starts here" description="Create a savings target, add contributions, and watch your progress build over time." action={<button className="button-primary" onClick={() => setGoalModal("new")} type="button"><Plus size={16} />Create a savings goal</button>} /></section>
-            ) : (
-              <div className="goal-grid">
-                {workspace.goals.map((goal) => {
-                  const percent = Math.min(100, Math.round(goal.savedPoisha / goal.targetPoisha * 100));
-                  const remaining = Math.max(0, goal.targetPoisha - goal.savedPoisha);
-                  return (
-                    <article className="panel goal-card" key={goal.id}>
-                      <div className="goal-card-top">
-                        <span className="goal-icon"><Target size={19} /></span>
-                        <div className="row-actions">
-                          <button className="icon-button" onClick={() => setGoalModal(goal)} type="button" aria-label={"Edit " + goal.title}><Pencil size={15} /></button>
-                          <button className="icon-button danger-icon" onClick={() => deleteGoal(goal)} type="button" aria-label={"Delete " + goal.title}><Trash2 size={15} /></button>
-                        </div>
-                      </div>
-                      <p className="goal-title">{goal.title}</p>
-                      <div className="goal-progress-label"><strong>{percent}%</strong><span>{goal.targetDate ? "Target " + dateLabel(goal.targetDate) : "No target date"}</span></div>
-                      <div className="progress-track goal-progress"><span style={{ width: percent + "%" }} /></div>
-                      <div className="goal-totals"><div><small>Saved so far</small><strong>{formatMoney(goal.savedPoisha)}</strong></div><div><small>Target</small><strong>{formatMoney(goal.targetPoisha)}</strong></div></div>
-                      <div className="goal-card-footer">
-                        <span>{remaining > 0 ? formatMoney(remaining) + " to go" : "Target reached"}</span>
-                        <button className="button-secondary compact" onClick={() => setContributionGoal(goal)} type="button"><Plus size={14} />Add savings</button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )
+            <LedgerPlanningPage
+              mode="goals"
+              legacyWorkspace={legacyWorkspaceRef.current}
+              onOpenAccounts={() => navigate("accounts")}
+              onNotice={notify}
+              onLedgerChange={handleLedgerChange}
+            />
           )}
 
           {activePage === "reports" && (
@@ -1055,20 +811,23 @@ export default function App() {
                 <div className="settings-detail-row"><span>Cloud sync</span><strong>Not connected</strong></div>
                 <div className="settings-detail-row"><span>Bank and wallet links</span><strong>Not connected</strong></div>
                 <div className="settings-detail-row"><span>Ledger currency</span><strong>{ledgerCurrencyCode}</strong></div>
-                <p className="settings-note">Your data stays in this browser. Transactions and account balances now use the v2 journal. Budgets and savings goals still live in the original BDT workspace while their ledger integration is completed. Export the legacy BDT backup and the v2 ledger backup separately before moving devices.</p>
+                <p className="settings-note">Your data stays in this browser. Transactions, accounts, budgets and savings goals now use the currency-aware financial ledger. One schema-v3 backup includes both the original compatibility workspace and the complete ledger. Your records remain in this browser unless you explicitly export them.</p>
               </section>
 
               <section className="panel settings-panel">
-                <div className="settings-section-heading"><span className="settings-icon"><FileJson size={19} /></span><div><h2>Backup and restore</h2><p>Take your records with you, or restore them from a previous backup.</p></div></div>
-                <div className="settings-action-row"><div><strong>Export legacy BDT workspace</strong><small>JSON backup with the original BDT transactions, budgets, and savings goals.</small></div><button className="button-secondary" onClick={exportJson} type="button"><Download size={15} />Export JSON</button></div>
+                <div className="settings-section-heading"><span className="settings-icon"><FileJson size={19} /></span><div><h2>Backup and restore</h2><p>One portable file for the complete financial workspace.</p></div></div>
+                <div className="settings-action-row"><div><strong>Export full workspace · Schema v3</strong><small>Includes transactions, accounts, budgets, goals, exchange rates and reconciliation history.</small></div><button className="button-primary" onClick={() => void exportUnifiedJson()} type="button"><Download size={15} />Full backup</button></div>
+                <div className="settings-action-row"><div><strong>Restore full workspace · Schema v3</strong><small>Validates both data stores and restores them in one atomic IndexedDB transaction.</small></div><button className="button-primary" onClick={() => unifiedFileInputRef.current?.click()} type="button"><Upload size={15} />Restore full backup</button></div>
+                <input ref={unifiedFileInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={(event) => void importUnifiedJson(event)} />
+                <div className="settings-action-row"><div><strong>Export legacy BDT workspace · Compatibility</strong><small>Use only when sharing or restoring an older schema-v1 backup.</small></div><button className="button-secondary" onClick={exportJson} type="button"><Download size={15} />Export JSON</button></div>
                 <div className="settings-action-row"><div><strong>Import a legacy BDT backup</strong><small>Restores only the original BDT transaction, budget and goal workspace. It does not replace the account ledger.</small></div><button className="button-secondary" onClick={() => fileInputRef.current?.click()} type="button"><Upload size={15} />Choose file</button></div>
                 <input ref={fileInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={importJson} />
                 <div className="settings-action-row"><div><strong>Export transactions as CSV</strong><small>Useful for spreadsheets and your own records.</small></div><button className="button-secondary" onClick={exportCsv} type="button"><Download size={15} />Export CSV</button></div>
               </section>
 
               <section className="panel settings-panel danger-zone">
-                <div className="settings-section-heading"><span className="settings-icon danger"><Trash2 size={18} /></span><div><h2>Clear legacy BDT workspace</h2><p>Remove the original BDT transactions, budgets, and savings goals. The v2 account ledger is preserved.</p></div></div>
-                <div className="danger-action-row"><span>This action cannot be undone without a backup.</span><button className="button-danger" onClick={clearWorkspace} type="button"><Trash2 size={15} />Clear legacy BDT data</button></div>
+                <div className="settings-section-heading"><span className="settings-icon danger"><Trash2 size={18} /></span><div><h2>Clear legacy compatibility workspace</h2><p>Remove the old v1 BDT compatibility copy. The v2 financial ledger is preserved.</p></div></div>
+                <div className="danger-action-row"><span>This action cannot be undone without a backup.</span><button className="button-danger" onClick={clearWorkspace} type="button"><Trash2 size={15} />Clear legacy copy</button></div>
               </section>
             </div>
           )}
@@ -1084,9 +843,6 @@ export default function App() {
         })}
       </nav>
 
-      {budgetModal && <BudgetModal initial={budgetModal === "new" ? undefined : budgetModal} month={budgetMonth} onClose={() => setBudgetModal(null)} onSave={saveBudget} />}
-      {goalModal && <GoalModal initial={goalModal === "new" ? undefined : goalModal} onClose={() => setGoalModal(null)} onSave={saveGoal} />}
-      {contributionGoal && <ContributionModal goal={contributionGoal} onClose={() => setContributionGoal(null)} onSave={addContribution} />}
     </div>
   );
 }

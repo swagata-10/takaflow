@@ -236,8 +236,10 @@ export function validateLedgerWorkspace(value: unknown): LedgerWorkspaceData | n
       if (!isText(budget.id, 100) || budgetIds.has(budget.id) || !isText(budget.category, 80) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(budget.month) || !isSafeInteger(budget.limitMinor) || budget.limitMinor <= 0) return null;
       budgetIds.add(budget.id);
       getCurrencyMetadata(budget.currencyCode);
+      if (budget.currencyCode !== value.ledgerCurrencyCode) return null;
     }
     const goalIds = new Set<string>();
+    const linkedGoalAccountIds = new Set<string>();
     for (const goal of goals) {
       if (
         !isText(goal.id, 100) ||
@@ -247,11 +249,18 @@ export function validateLedgerWorkspace(value: unknown): LedgerWorkspaceData | n
         goal.targetMinor <= 0 ||
         !isSafeInteger(goal.savedMinor) ||
         goal.savedMinor < 0 ||
+        (goal.legacySavedMinor !== undefined && (!isSafeInteger(goal.legacySavedMinor) || goal.legacySavedMinor < 0)) ||
+        (goal.accountId !== undefined && !isText(goal.accountId, 100)) ||
         !isDate(goal.createdAt) ||
         (goal.targetDate !== "" && !isDate(goal.targetDate))
       ) return null;
       goalIds.add(goal.id);
       getCurrencyMetadata(goal.currencyCode);
+      if (goal.accountId) {
+        const reserve = accountMap.get(goal.accountId);
+        if (!reserve || reserve.accountType !== "asset" || reserve.currencyCode !== goal.currencyCode || linkedGoalAccountIds.has(goal.accountId)) return null;
+        linkedGoalAccountIds.add(goal.accountId);
+      }
     }
 
     if (value.migration !== undefined && (!isRecord(value.migration) || value.migration.sourceSchemaVersion !== 1 || value.migration.reconciliationRequired !== true || typeof value.migration.migratedAt !== "string" || !Number.isFinite(Date.parse(value.migration.migratedAt)))) return null;
