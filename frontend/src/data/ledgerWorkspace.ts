@@ -401,7 +401,8 @@ export function recordReconciliation(
   if (!isSafeInteger(input.statementBalanceMinor)) throw new Error("Statement balance must be a safe integer.");
   if (input.note.length > 500) throw new Error("Reconciliation note is too long.");
 
-  const recordedBalanceMinor = accountBalanceAsOf(workspace, input.accountId, input.statementDate);
+  const entriesAtStatementDate = workspace.entries.filter((entry) => entry.date <= input.statementDate);
+  const recordedBalanceMinor = calculateAccountBalanceMinor(account, entriesAtStatementDate);
   const differenceMinor = input.statementBalanceMinor - recordedBalanceMinor;
   const snapshot: ReconciliationSnapshot = {
     ...input,
