@@ -12,6 +12,9 @@ describe("currency registry", () => {
     expect(getCurrencyMetadata("BDT").minorUnits).toBe(2);
     expect(getCurrencyMetadata("JPY").minorUnits).toBe(0);
     expect(getCurrencyMetadata("KWD").minorUnits).toBe(3);
+    expect(getCurrencyMetadata("KHR").minorUnits).toBe(2);
+    expect(getCurrencyMetadata("LAK").minorUnits).toBe(2);
+    expect(getCurrencyMetadata("MMK").minorUnits).toBe(2);
     expect(listSupportedCurrencies().length).toBeGreaterThan(30);
   });
 
