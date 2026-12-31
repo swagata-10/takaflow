@@ -362,6 +362,9 @@ export function addJournalEntry(
   if (workspace.entries.some((item) => item.id === entry.id)) {
     throw new Error("A journal entry with this ID already exists.");
   }
+  if (entry.functionalCurrencyCode !== workspace.ledgerCurrencyCode) {
+    throw new Error("Journal entries must use the workspace ledger currency.");
+  }
   const accounts = new Map(workspace.accounts.map((item) => [item.id, item]));
   validateJournalEntry(entry, accounts);
   const exchangeRates = [...workspace.exchangeRates];
@@ -398,7 +401,7 @@ export function recordReconciliation(
   if (!isSafeInteger(input.statementBalanceMinor)) throw new Error("Statement balance must be a safe integer.");
   if (input.note.length > 500) throw new Error("Reconciliation note is too long.");
 
-  const recordedBalanceMinor = calculateAccountBalanceMinor(account, workspace.entries);
+  const recordedBalanceMinor = accountBalanceAsOf(workspace, input.accountId, input.statementDate);
   const differenceMinor = input.statementBalanceMinor - recordedBalanceMinor;
   const snapshot: ReconciliationSnapshot = {
     ...input,

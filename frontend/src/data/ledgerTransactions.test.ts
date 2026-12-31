@@ -122,7 +122,7 @@ describe("ledger-backed transactions", () => {
     const view = projectLedgerTransactions(next)[0];
     expect(view.amountMinor).toBe(1000);
     expect(view.currencyCode).toBe("USD");
-    expect(view.functionalAmountMinor).toBe(1230);
+    expect(view.functionalAmountMinor).toBe(123000);
     expect(view.functionalCurrencyCode).toBe("BDT");
     expect(next.exchangeRates.some((rate) => rate.id === "usd-bdt-transaction")).toBe(true);
   });
