@@ -1,4 +1,5 @@
-import ReactECharts from "echarts-for-react";
+import type { EChartsOption } from "echarts";
+import ChartFrame from "./ChartFrame";
 import { cashFlowByPeriod } from "../data/demo";
 
 type Period = keyof typeof cashFlowByPeriod;
@@ -10,7 +11,7 @@ type Props = {
 
 export default function CashFlowChart({ period, onPeriodChange }: Props) {
   const data = cashFlowByPeriod[period];
-  const option = {
+  const option: EChartsOption = {
     animationDuration: 650,
     color: ["#c9f56a", "#79a995"],
     tooltip: {
@@ -89,7 +90,7 @@ export default function CashFlowChart({ period, onPeriodChange }: Props) {
         </div>
       </div>
       <div className="chart-legend-note">Sample cash flow · amounts in BDT</div>
-      <ReactECharts option={option} notMerge lazyUpdate style={{ height: 272, width: "100%" }} />
+      <ChartFrame option={option} height={272} ariaLabel="Income versus expenses chart" />
     </section>
   );
 }
