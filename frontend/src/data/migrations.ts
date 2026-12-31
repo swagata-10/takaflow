@@ -3,13 +3,14 @@ import {
   type WorkspaceData,
 } from "./model";
 import type { JournalEntry, LedgerAccount } from "./ledger";
+import type { CurrencyCode } from "../lib/currency";
 
 export type WorkspaceBudgetV2 = {
   id: string;
   category: string;
   month: string;
   limitMinor: number;
-  currencyCode: "BDT";
+  currencyCode: CurrencyCode;
 };
 
 export type WorkspaceGoalV2 = {
@@ -19,7 +20,11 @@ export type WorkspaceGoalV2 = {
   savedMinor: number;
   targetDate: string;
   createdAt: string;
-  currencyCode: "BDT";
+  currencyCode: CurrencyCode;
+  /** Account holding actual, journal-backed savings for this goal. */
+  accountId?: string;
+  /** Historical saved figure carried over from the v1 manual tracker; not an account balance. */
+  legacySavedMinor?: number;
 };
 
 export type WorkspaceV2 = {

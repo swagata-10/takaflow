@@ -21,7 +21,6 @@ import {
   parseAmountToMinorUnits,
   type CurrencyCode,
 } from "../lib/currency";
-import { projectLedgerTransactions, type LedgerTransactionView } from "../data/ledgerTransactions";
 import {
   createTransferEntry,
   type ExchangeRateQuote,
@@ -47,7 +46,7 @@ import { loadLedgerWorkspace, saveLedgerWorkspace } from "../lib/storage";
 type Props = {
   legacyWorkspace: WorkspaceData;
   onNotice: (message: string) => void;
-  onLedgerChange: (transactions: LedgerTransactionView[], currencyCode: CurrencyCode, legacyImported: boolean) => void;
+  onLedgerChange: (workspace: LedgerWorkspaceData) => void;
 };
 
 type AccountKind = "asset" | "liability";
@@ -152,7 +151,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
         const validated = validateLedgerWorkspace(value);
         if (!validated) throw new Error("The saved account ledger failed validation. Your existing workspace has not been overwritten.");
         setWorkspace(validated);
-        onLedgerChange(projectLedgerTransactions(validated), validated.ledgerCurrencyCode, Boolean(validated.migration));
+        onLedgerChange(validated);
       })
       .catch((reason: unknown) => {
         if (mounted) setError(reason instanceof Error ? reason.message : "Could not open the local ledger.");
@@ -174,7 +173,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
     try {
       await saveLedgerWorkspace(validated);
       setWorkspace(validated);
-      onLedgerChange(projectLedgerTransactions(validated), validated.ledgerCurrencyCode, Boolean(validated.migration));
+      onLedgerChange(validated);
       onNotice(message);
       return true;
     } catch (reason) {
@@ -187,7 +186,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
 
   const userAccounts = useMemo(
     () => (workspace?.accounts ?? []).filter((account) =>
-      ["asset", "liability"].includes(account.accountType) && !account.id.startsWith("system-"),
+      ["asset", "liability"].includes(account.accountType) && !account.id.startsWith("system-") && !account.id.startsWith("goal-reserve-"),
     ),
     [workspace],
   );
@@ -205,7 +204,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
   const currencySummaries = useMemo(() => {
     if (!workspace) return [];
     const totals = new Map<string, { assets: number; liabilities: number }>();
-    for (const account of realAccounts.filter((item) => item.active)) {
+    for (const account of workspace.accounts.filter((item) => item.active && ["asset", "liability"].includes(item.accountType) && !item.id.startsWith("system-") && !item.id.startsWith("legacy-"))) {
       const current = totals.get(account.currencyCode) ?? { assets: 0, liabilities: 0 };
       const balance = accountBalance(workspace, account.id);
       if (account.accountType === "asset") current.assets += balance;
@@ -213,7 +212,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
       totals.set(account.currencyCode, current);
     }
     return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [workspace, realAccounts]);
+  }, [workspace]);
 
   const canImportLegacy = Boolean(
     workspace &&
@@ -232,7 +231,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange
 
   async function changeLedgerCurrency(code: CurrencyCode) {
     if (!workspace) return;
-    const hasUserRecords = workspace.entries.length > 0 || userAccounts.length > 0;
+    const hasUserRecords = workspace.entries.length > 0 || userAccounts.length > 0 || workspace.budgets.length > 0 || workspace.goals.length > 0;
     if (hasUserRecords) return;
     const empty = createEmptyLedgerWorkspace(code);
     empty.displayCurrencyCode = workspace.displayCurrencyCode;

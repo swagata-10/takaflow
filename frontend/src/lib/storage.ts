@@ -1,4 +1,4 @@
-import { EMPTY_WORKSPACE, type WorkspaceData } from "../data/model";
+import { EMPTY_WORKSPACE, makeBackup, validateWorkspaceBackup, type WorkspaceData } from "../data/model";
 import { validateLedgerWorkspace, type LedgerWorkspaceData } from "../data/ledgerWorkspace";
 
 const DATABASE_NAME = "takaflow-local";
@@ -134,5 +134,35 @@ export async function saveLedgerWorkspace(workspace: LedgerWorkspaceData): Promi
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error ?? new Error("Could not save the account ledger."));
     transaction.onabort = () => reject(transaction.error ?? new Error("Saving the account ledger was interrupted."));
+  });
+}
+
+
+/**
+ * Atomically restores both local workspaces. IndexedDB commits both stores or
+ * neither, so a failed import cannot leave the legacy and ledger data split.
+ */
+export async function saveUnifiedWorkspaces(
+  legacyWorkspace: WorkspaceData,
+  ledgerWorkspace: LedgerWorkspaceData | null,
+): Promise<void> {
+  if (!validateWorkspaceBackup(makeBackup(legacyWorkspace))) {
+    throw new Error("The legacy workspace failed validation and was not restored.");
+  }
+  if (ledgerWorkspace !== null && !validateLedgerWorkspace(ledgerWorkspace)) {
+    throw new Error("The financial ledger failed validation and was not restored.");
+  }
+
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction([STORE_NAME, LEDGER_STORE_NAME], "readwrite");
+    transaction.objectStore(STORE_NAME).put(legacyWorkspace, WORKSPACE_KEY);
+    const ledgerStore = transaction.objectStore(LEDGER_STORE_NAME);
+    if (ledgerWorkspace === null) ledgerStore.delete(LEDGER_WORKSPACE_KEY);
+    else ledgerStore.put(ledgerWorkspace, LEDGER_WORKSPACE_KEY);
+
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Could not restore the unified TakaFlow workspace."));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Unified restore was interrupted. No partial restore was committed."));
   });
 }

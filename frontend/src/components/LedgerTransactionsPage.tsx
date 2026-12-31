@@ -46,7 +46,7 @@ type Props = {
   legacyWorkspace: WorkspaceData;
   onOpenAccounts: () => void;
   onNotice: (message: string) => void;
-  onLedgerChange: (transactions: LedgerTransactionView[], currencyCode: CurrencyCode, legacyImported: boolean) => void;
+  onLedgerChange: (workspace: LedgerWorkspaceData) => void;
 };
 
 function todayISO(): string {
@@ -129,7 +129,7 @@ export default function LedgerTransactionsPage({
         if (!initial) throw new Error("The saved ledger is invalid. It has not been overwritten.");
         setWorkspace(initial);
         if (value !== null) {
-          onLedgerChange(projectLedgerTransactions(initial), initial.ledgerCurrencyCode, Boolean(initial.migration));
+          onLedgerChange(initial);
         }
       })
       .catch((reason: unknown) => {
@@ -152,7 +152,7 @@ export default function LedgerTransactionsPage({
     try {
       await saveLedgerWorkspace(validated);
       setWorkspace(validated);
-      onLedgerChange(projectLedgerTransactions(validated), validated.ledgerCurrencyCode, Boolean(validated.migration));
+      onLedgerChange(validated);
       onNotice(message);
       return true;
     } catch (reason) {
@@ -168,7 +168,8 @@ export default function LedgerTransactionsPage({
       ["asset", "liability"].includes(account.accountType) &&
       account.active &&
       !account.id.startsWith("system-") &&
-      !account.id.startsWith("legacy-"),
+      !account.id.startsWith("legacy-") &&
+      !account.id.startsWith("goal-reserve-"),
     ),
     [workspace],
   );
