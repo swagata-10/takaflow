@@ -13,6 +13,7 @@ import {
   FileJson,
   Filter,
   Flag,
+  Landmark,
   LayoutDashboard,
   Menu,
   Pencil,
@@ -29,6 +30,7 @@ import {
 } from "lucide-react";
 import type { EChartsOption } from "echarts";
 import ChartFrame from "./components/ChartFrame";
+import AccountsPage from "./components/AccountsPage";
 import {
   EMPTY_WORKSPACE,
   EXPENSE_CATEGORIES,
@@ -43,12 +45,13 @@ import {
 import { formatMoney, parseMoneyToPoisha } from "./lib/money";
 import { loadWorkspace, saveWorkspace } from "./lib/storage";
 
-type PageId = "overview" | "transactions" | "budgets" | "goals" | "reports" | "settings";
+type PageId = "overview" | "transactions" | "accounts" | "budgets" | "goals" | "reports" | "settings";
 type SaveState = "loading" | "saving" | "saved" | "error";
 
 const navigation: { id: PageId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "transactions", label: "Transactions", icon: ReceiptText },
+  { id: "accounts", label: "Accounts", icon: Landmark },
   { id: "budgets", label: "Budgets", icon: ChartPie },
   { id: "goals", label: "Savings goals", icon: Target },
   { id: "reports", label: "Reports", icon: Activity },
@@ -827,6 +830,7 @@ export default function App() {
   const pageMeta: Record<PageId, { eyebrow: string; title: string; description: string }> = {
     overview: { eyebrow: "YOUR FINANCES", title: "Your money, in focus.", description: "A clear view of what came in, what went out, and what matters next." },
     transactions: { eyebrow: "MONEY MOVEMENT", title: "Transactions", description: "Every taka in and out, recorded in one place." },
+    accounts: { eyebrow: "WHERE MONEY LIVES", title: "Accounts", description: "Track assets, liabilities, transfers and statement balances across currencies." },
     budgets: { eyebrow: "SPENDING PLAN", title: "Budgets", description: "Set practical limits and see how your spending is tracking." },
     goals: { eyebrow: "LOOKING AHEAD", title: "Savings goals", description: "Give your longer-term plans a visible place to grow." },
     reports: { eyebrow: "THE BIG PICTURE", title: "Reports", description: "Understand the patterns in your recorded income and spending." },
@@ -880,10 +884,10 @@ export default function App() {
             <div className="breadcrumb"><span>Personal space</span><b>/</b>{navigation.find((item) => item.id === activePage)?.label}</div>
           </div>
           <div className="topbar-actions">
-            <span className={"save-indicator " + saveState}>
+            {activePage !== "accounts" && <span className={"save-indicator " + saveState}>
               <i />
               {saveState === "saving" ? "Saving" : saveState === "error" ? "Not saved" : "Saved on this device"}
-            </span>
+            </span>}
             <span className="topbar-avatar">T</span>
           </div>
         </header>
@@ -902,7 +906,7 @@ export default function App() {
             eyebrow={pageMeta[activePage].eyebrow}
             title={pageMeta[activePage].title}
             description={pageMeta[activePage].description}
-            action={activePage !== "settings" ? (
+            action={activePage !== "settings" && activePage !== "accounts" ? (
               <button className="button-primary" onClick={() => {
                 if (activePage === "budgets") setBudgetModal("new");
                 else if (activePage === "goals") setGoalModal("new");
@@ -1036,6 +1040,8 @@ export default function App() {
             </section>
           )}
 
+          {activePage === "accounts" && <AccountsPage legacyWorkspace={workspace} onNotice={notify} />}
+
           {activePage === "budgets" && (
             <>
               <div className="period-toolbar">
@@ -1161,12 +1167,12 @@ export default function App() {
                 <div className="settings-detail-row"><span>Cloud sync</span><strong>Not connected</strong></div>
                 <div className="settings-detail-row"><span>Bank and wallet links</span><strong>Not connected</strong></div>
                 <div className="settings-detail-row"><span>Currency</span><strong>Bangladeshi taka (BDT)</strong></div>
-                <p className="settings-note">Your data is not uploaded to a TakaFlow server. Clearing browser data, using a different browser profile, or moving to another device will not move these records with you. Keep a backup somewhere safe.</p>
+                <p className="settings-note">Your data is not uploaded to a TakaFlow server. The existing transaction workspace remains BDT-based while the new currency-aware account ledger is stored separately during this migration stage. Clearing browser data, using another profile, or moving devices will not move either workspace with you. Keep a backup somewhere safe.</p>
               </section>
 
               <section className="panel settings-panel">
                 <div className="settings-section-heading"><span className="settings-icon"><FileJson size={19} /></span><div><h2>Backup and restore</h2><p>Take your records with you, or restore them from a previous backup.</p></div></div>
-                <div className="settings-action-row"><div><strong>Export full workspace</strong><small>JSON backup with transactions, budgets, and goals.</small></div><button className="button-secondary" onClick={exportJson} type="button"><Download size={15} />Export JSON</button></div>
+                <div className="settings-action-row"><div><strong>Export transaction workspace</strong><small>JSON backup with legacy BDT transactions, budgets, and goals. Account-ledger backup is available separately in Accounts.</small></div><button className="button-secondary" onClick={exportJson} type="button"><Download size={15} />Export JSON</button></div>
                 <div className="settings-action-row"><div><strong>Import a TakaFlow backup</strong><small>Restores the backup and replaces the current workspace.</small></div><button className="button-secondary" onClick={() => fileInputRef.current?.click()} type="button"><Upload size={15} />Choose file</button></div>
                 <input ref={fileInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={importJson} />
                 <div className="settings-action-row"><div><strong>Export transactions as CSV</strong><small>Useful for spreadsheets and your own records.</small></div><button className="button-secondary" onClick={exportCsv} type="button"><Download size={15} />Export CSV</button></div>
@@ -1180,7 +1186,7 @@ export default function App() {
           )}
         </div>
 
-        <footer className="app-footer"><span>TAKAFLOW <b>·</b> PRIVATE FINANCE WORKSPACE</span><span>Local records · BDT · No bank connection</span></footer>
+        <footer className="app-footer"><span>TAKAFLOW <b>·</b> PRIVATE FINANCE WORKSPACE</span><span>{activePage === "accounts" ? "Multi-currency ledger · Local records · No bank connection" : "Legacy transaction workspace · BDT · No bank connection"}</span></footer>
       </main>
 
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
