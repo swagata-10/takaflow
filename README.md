@@ -1,45 +1,75 @@
 # TakaFlow
 
-A privacy-minded, offline-first personal finance workspace for tracking money, allocating income, planning commitments, and understanding what is safe to spend.
+TakaFlow is a private, local-first personal finance workspace focused on clear transaction records, practical monthly budgets, savings goals, and honest reporting.
 
-## Project status
+## Current delivery
 
-**Stage:** Foundation
+The current milestone is a usable single-device finance app. It is not a hosted multi-user product.
 
-The application is being developed in small, testable milestones. Financial calculations are treated as domain logic and must be covered by automated tests before being trusted.
+### Working features
 
-## Planned architecture
+- Responsive desktop and mobile layouts.
+- Transaction creation, editing, deletion, search, and income/expense filtering.
+- Transaction dates, categories, notes, and payment-method labels.
+- BDT amounts parsed into integer poisha before storage.
+- IndexedDB persistence in the current browser profile.
+- Monthly category budgets compared with recorded expenses.
+- Savings goals with editable targets and contribution tracking.
+- Reports for a selected month, including category totals and transaction statistics.
+- Full-workspace JSON backup and validated restore.
+- Transaction CSV export.
+- A data/settings screen explaining local storage and destructive actions.
+- Automated frontend and backend checks in GitHub Actions.
 
-- **Frontend:** React, TypeScript, Vite, Tailwind CSS
-- **Backend:** Python, FastAPI
-- **Synced persistence:** PostgreSQL
-- **Offline persistence:** IndexedDB
-- **Visualizations:** Apache ECharts
-- **Testing:** Vitest, Pytest, Playwright
+### Deliberate boundaries
 
-## Principles
+- Records are stored in the browser that is currently being used. They do not automatically travel to another browser, profile, or device.
+- No user accounts, remote API persistence, cloud synchronization, bank connections, or mobile-wallet integrations are implemented.
+- Payment method labels are user-entered classifications, not live account balances.
+- Safe-to-spend is not shown. It needs a reliable account model, pending commitments, and timing rules before it can be calculated honestly.
+- Forecasts are not mixed into actual transaction history.
+- The backend allocation-preview endpoint remains an isolated calculation example. Its fixed-first allocation policy is provisional and is not used to move or reserve real money in the frontend.
 
-1. Private repository and private-by-default data.
-2. Offline use must not silently lose or overwrite local changes.
-3. Store money as integer minor units (poisha) or exact decimal values, never binary floating-point.
-4. Distinguish actual transactions from forecasts and projections.
-5. Keep financial rules independent from UI components.
-6. Test edge cases and reconciliation paths.
-7. Never commit credentials, secrets, or real personal financial records.
+## Technology
 
-## Repository layout
+- Frontend: React, TypeScript, Vite, Tailwind CSS
+- Charts: Apache ECharts
+- Local persistence: browser IndexedDB
+- Backend foundation: Python, FastAPI
+- Tests: Vitest, Pytest
 
-```text
-frontend/   Web application
-backend/    API and financial domain services
-docs/       Architecture and product decisions
-scripts/    Development helpers
-```
+## Run locally
 
-## Development
+Requirements: Node.js 22.12 or newer and npm.
 
-See the frontend and backend READMEs for local setup instructions. Copy environment templates to local environment files and never commit those files.
+From the repository root:
 
-## Security
+    cd frontend
+    npm install
+    npm run dev
 
-This project is intended for personal financial organization. It does not connect to banks or payment providers unless a separately reviewed integration is deliberately added.
+Open http://127.0.0.1:5173.
+
+The API calculation example can be run separately. Use Python 3.12, create and activate a virtual environment, then run:
+
+    python -m pip install -r backend/requirements.txt
+    uvicorn app.main:app --app-dir backend --reload
+
+The API is available at http://127.0.0.1:8000 and its documentation at http://127.0.0.1:8000/docs.
+
+## Tests and production build
+
+From the frontend directory:
+
+    npm run test -- --run
+    npm run build
+
+From the repository root:
+
+    python -m pytest backend/tests
+
+## Data and backup guidance
+
+The app stores its workspace in IndexedDB for the current browser origin and profile. Export a JSON backup regularly and keep it somewhere separate from the device. Restoring a backup replaces the current workspace after confirmation. CSV export is available for spreadsheet analysis, but CSV files cannot restore budgets and savings goals.
+
+Private repository visibility is not a substitute for application security. Do not commit personal financial records, credentials, API keys, or backups.
