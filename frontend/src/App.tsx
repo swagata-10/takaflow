@@ -14,7 +14,6 @@ import {
   PieChart,
   Plus,
   ReceiptText,
-  Search,
   Settings2,
   Sparkles,
   Target,
@@ -26,7 +25,7 @@ import AllocationCard from "./components/AllocationCard";
 import CashFlowChart from "./components/CashFlowChart";
 import TransactionsTable from "./components/TransactionsTable";
 import { demoTransactions, type Transaction, type TransactionDirection } from "./data/demo";
-import { formatMoney, parseMoneyToPoisha } from "./lib/money";
+import { parseMoneyToPoisha } from "./lib/money";
 
 type PageId = "overview" | "transactions" | "budgets" | "goals" | "reports";
 type Period = "Week" | "Month" | "Year";
