@@ -16,7 +16,11 @@ const option: EChartsOption = {
     backgroundColor: "#13271e",
     borderColor: "#294637",
     textStyle: { color: "#edf5ee" },
-    formatter: (item: { name: string; value: number }) => item.name + ": " + item.value + "%",
+    formatter: (params: unknown) => {
+      const rows = Array.isArray(params) ? params : [params];
+      const item = rows[0] as { name?: unknown; value?: unknown } | undefined;
+      return String(item?.name ?? "") + ": " + Number(item?.value ?? 0) + "%";
+    },
   },
   series: [
     {
