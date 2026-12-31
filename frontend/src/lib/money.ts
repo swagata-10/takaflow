@@ -16,10 +16,10 @@ export function parseMoneyToPoisha(value: string): number | null {
   const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(value.trim());
   if (!match) return null;
 
-  const wholeTaka = Number(match[1]);
-  const fractionalPoisha = Number((match[2] ?? "").padEnd(2, "0") || "0");
-  const totalPoisha = wholeTaka * 100 + fractionalPoisha;
+  const wholeTaka = BigInt(match[1]);
+  const fractionalPoisha = BigInt((match[2] ?? "").padEnd(2, "0") || "0");
+  const totalPoisha = wholeTaka * 100n + fractionalPoisha;
 
-  if (!Number.isSafeInteger(totalPoisha) || totalPoisha <= 0) return null;
-  return totalPoisha;
+  if (totalPoisha <= 0n || totalPoisha > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(totalPoisha);
 }
