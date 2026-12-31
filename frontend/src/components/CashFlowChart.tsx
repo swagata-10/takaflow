@@ -19,7 +19,10 @@ export default function CashFlowChart({ period, onPeriodChange }: Props) {
       backgroundColor: "#13271e",
       borderColor: "#294637",
       textStyle: { color: "#edf5ee" },
-      valueFormatter: (value: number) => "৳" + value.toLocaleString("en-BD"),
+      valueFormatter: (value) => {
+        const numericValue = Array.isArray(value) ? Number(value[0]) : Number(value ?? 0);
+        return "৳" + numericValue.toLocaleString("en-BD");
+      },
     },
     legend: {
       bottom: 0,
@@ -32,7 +35,7 @@ export default function CashFlowChart({ period, onPeriodChange }: Props) {
     xAxis: {
       type: "category",
       boundaryGap: false,
-      data: data.labels,
+      data: [...data.labels],
       axisLine: { lineStyle: { color: "#263b30" } },
       axisTick: { show: false },
       axisLabel: { color: "#789084", fontSize: 10 },
@@ -55,7 +58,7 @@ export default function CashFlowChart({ period, onPeriodChange }: Props) {
         showSymbol: false,
         lineStyle: { width: 3, color: "#c9f56a" },
         areaStyle: { color: "rgba(201,245,106,0.08)" },
-        data: data.income,
+        data: [...data.income],
       },
       {
         name: "Expenses",
@@ -64,7 +67,7 @@ export default function CashFlowChart({ period, onPeriodChange }: Props) {
         showSymbol: false,
         lineStyle: { width: 2, color: "#79a995" },
         areaStyle: { color: "rgba(121,169,149,0.04)" },
-        data: data.expenses,
+        data: [...data.expenses],
       },
     ],
   };
