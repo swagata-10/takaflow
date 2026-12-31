@@ -1,4 +1,5 @@
-import ReactECharts from "echarts-for-react";
+import type { EChartsOption } from "echarts";
+import ChartFrame from "./ChartFrame";
 import { ArrowUpRight } from "lucide-react";
 
 const allocations = [
@@ -8,7 +9,7 @@ const allocations = [
   { name: "Buffer", percent: 5, amount: "৳2,600", color: "#b68cce" },
 ];
 
-const option = {
+const option: EChartsOption = {
   animationDuration: 650,
   tooltip: {
     trigger: "item",
@@ -48,7 +49,7 @@ export default function AllocationCard() {
       </div>
       <div className="allocation-content">
         <div className="donut-wrap">
-          <ReactECharts option={option} notMerge lazyUpdate style={{ height: 190, width: 190 }} />
+          <ChartFrame option={option} height={190} width="190px" ariaLabel="Monthly income allocation chart" />
           <div className="donut-center">
             <span>PLANNED</span>
             <strong>100%</strong>
