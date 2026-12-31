@@ -21,6 +21,7 @@ import {
   parseAmountToMinorUnits,
   type CurrencyCode,
 } from "../lib/currency";
+import { projectLedgerTransactions, type LedgerTransactionView } from "../data/ledgerTransactions";
 import {
   createTransferEntry,
   type ExchangeRateQuote,
@@ -28,7 +29,6 @@ import {
 } from "../data/ledger";
 import {
   accountBalance,
-  accountBalanceAsOf,
   addJournalEntry,
   createAccountWithOpeningBalance,
   createEmptyLedgerWorkspace,
@@ -47,6 +47,7 @@ import { loadLedgerWorkspace, saveLedgerWorkspace } from "../lib/storage";
 type Props = {
   legacyWorkspace: WorkspaceData;
   onNotice: (message: string) => void;
+  onLedgerChange: (transactions: LedgerTransactionView[], currencyCode: CurrencyCode, legacyImported: boolean) => void;
 };
 
 type AccountKind = "asset" | "liability";
@@ -65,18 +66,6 @@ function newId(prefix: string): string {
     ? crypto.randomUUID()
     : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
   return prefix + "-" + id;
-}
-
-function parseNonNegativeAmount(value: string, currencyCode: string): number | null {
-  const normalized = value.trim();
-  if (normalized === "") return 0;
-  const zeroMatch = /^0(?:\.(\d+))?$/.exec(normalized);
-  if (zeroMatch) {
-    const fraction = zeroMatch[1] ?? "";
-    if (fraction.length > getCurrencyMetadata(currencyCode).minorUnits) return null;
-    if (/^0*$/.test(fraction)) return 0;
-  }
-  return parseAmountToMinorUnits(normalized, currencyCode);
 }
 
 function parseSignedAmount(value: string, currencyCode: string): number | null {
@@ -125,7 +114,7 @@ function amountInputString(amountMinor: number, currencyCode: string): string {
 }
 
 
-export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
+export default function AccountsPage({ legacyWorkspace, onNotice, onLedgerChange }: Props) {
   const [workspace, setWorkspace] = useState<LedgerWorkspaceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -163,6 +152,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
         const validated = validateLedgerWorkspace(value);
         if (!validated) throw new Error("The saved account ledger failed validation. Your existing workspace has not been overwritten.");
         setWorkspace(validated);
+        onLedgerChange(projectLedgerTransactions(validated), validated.ledgerCurrencyCode, Boolean(validated.migration));
       })
       .catch((reason: unknown) => {
         if (mounted) setError(reason instanceof Error ? reason.message : "Could not open the local ledger.");
@@ -171,7 +161,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
         if (mounted) setLoading(false);
       });
     return () => { mounted = false; };
-  }, []);
+  }, [onLedgerChange]);
 
   async function persist(next: LedgerWorkspaceData, message: string): Promise<boolean> {
     const validated = validateLedgerWorkspace(next);
@@ -184,6 +174,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
     try {
       await saveLedgerWorkspace(validated);
       setWorkspace(validated);
+      onLedgerChange(projectLedgerTransactions(validated), validated.ledgerCurrencyCode, Boolean(validated.migration));
       onNotice(message);
       return true;
     } catch (reason) {
@@ -296,7 +287,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
   async function importLegacyRecords() {
     if (!workspace || !canImportLegacy) return;
     if (!window.confirm(
-      "Copy your existing BDT transactions, budgets, and savings goals into the new ledger? Because the source workspace is BDT-only, the new ledger currency will be set to BDT even if you selected another currency while the ledger was empty. This creates a separate copy; your current transaction workspace remains untouched. The imported balance will be marked as unreconciled.",
+      "Copy your existing BDT transactions, budgets, and savings goals into the new ledger? This creates a separate ledger copy. Your current transaction workspace will remain untouched. The imported balance will be marked as unreconciled.",
     )) return;
     try {
       const migrated = migrateLegacyWorkspaceToLedger(legacyWorkspace);
@@ -324,7 +315,9 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
       setFormError("Give this account a name.");
       return;
     }
-    const parsedAmount = parseNonNegativeAmount(openingAmount, accountCurrency);
+    const parsedAmount = openingAmount.trim() === "" || /^0(?:\.0+)?$/.test(openingAmount.trim())
+      ? 0
+      : parseAmountToMinorUnits(openingAmount, accountCurrency);
     if (parsedAmount === null) {
       setFormError("Enter a valid positive opening balance using the selected currency's decimal precision.");
       return;
@@ -396,7 +389,8 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
       setFormError("Choose two different accounts.");
       return;
     }
-    const ledgerCurrencyCode = workspace.ledgerCurrencyCode;
+    const ledger = workspace;
+    const ledgerCurrencyCode = ledger.ledgerCurrencyCode;
 
     const fromAmount = parseAmountToMinorUnits(sourceAmount, sourceAccount.currencyCode);
     const toAmount = parseAmountToMinorUnits(
@@ -444,7 +438,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
     if (!toRate) return;
 
     try {
-      const fxAccount = workspace.accounts.find((account) => account.id === "system-fx-adjustment");
+      const fxAccount = ledger.accounts.find((account) => account.id === "system-fx-adjustment");
       if (!fxAccount) throw new Error("The foreign-exchange adjustment account is missing.");
       const entry = createTransferEntry({
         id: newId("transfer"),
@@ -459,7 +453,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
         destinationRate: toRate,
         fxAdjustmentAccount: fxAccount,
       });
-      const next = addJournalEntry(workspace, entry, [fromRate, toRate]);
+      const next = addJournalEntry(ledger, entry, [fromRate, toRate]);
       if (await persist(next, "Transfer recorded. Account balances have been updated.")) setDialog(null);
     } catch (reason) {
       setFormError(reason instanceof Error ? reason.message : "The transfer could not be recorded.");
@@ -468,10 +462,9 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
 
   function beginReconciliation(account: LedgerAccount) {
     setFormError("");
-    const date = todayISO();
     setReconcileId(account.id);
-    setStatementDate(date);
-    setStatementBalance(amountInputString(accountBalanceAsOf(workspace!, account.id, date), account.currencyCode));
+    setStatementBalance(amountInputString(accountBalance(workspace!, account.id), account.currencyCode));
+    setStatementDate(todayISO());
     setReconcileNote("");
   }
 
@@ -557,7 +550,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
             <select value={workspace.displayCurrencyCode} disabled={busy} onChange={(event) => void changeDisplayCurrency(event.target.value as CurrencyCode)}>
               {listSupportedCurrencies().map((currency) => <option key={currency.code} value={currency.code}>{currency.code} · {currency.name}</option>)}
             </select>
-            <small>Saved as a preference for future converted reports. Current account balances remain shown in each account currency.</small>
+            <small>Changes the preferred reporting currency. It does not rewrite historical entries.</small>
           </label>
         </div>
       </section>
@@ -715,7 +708,7 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
               <Field label={"Opening balance (" + accountCurrency + ")"} hint="Leave blank or enter 0 if this account starts empty.">
                 <input inputMode="decimal" value={openingAmount} onChange={(event) => setOpeningAmount(event.target.value)} placeholder="0" />
               </Field>
-              {accountCurrency !== workspace.ledgerCurrencyCode && openingAmount.trim() !== "" && parseNonNegativeAmount(openingAmount, accountCurrency) !== 0 && (
+              {accountCurrency !== workspace.ledgerCurrencyCode && openingAmount.trim() !== "" && !/^0(?:\.0+)?$/.test(openingAmount.trim()) && (
                 <Field label={"Exchange rate · 1 " + accountCurrency + " = ? " + workspace.ledgerCurrencyCode} hint="Manual historical rate for valuing this opening balance. Up to six decimal places.">
                   <input inputMode="decimal" value={openingRate} onChange={(event) => setOpeningRate(event.target.value)} placeholder="e.g. 122.50" />
                 </Field>
@@ -817,15 +810,10 @@ export default function AccountsPage({ legacyWorkspace, onNotice }: Props) {
               <Field label="Statement balance">
                 <input autoFocus inputMode="decimal" value={statementBalance} onChange={(event) => setStatementBalance(event.target.value)} />
               </Field>
-              <Field label="Statement date"><input type="date" value={statementDate} max={todayISO()} onChange={(event) => {
-                const date = event.target.value;
-                setStatementDate(date);
-                const selected = userAccounts.find((item) => item.id === reconcileId);
-                if (selected && date) setStatementBalance(amountInputString(accountBalanceAsOf(workspace, selected.id, date), selected.currencyCode));
-              }} /></Field>
+              <Field label="Statement date"><input type="date" value={statementDate} max={todayISO()} onChange={(event) => setStatementDate(event.target.value)} /></Field>
               <Field label="Note (optional)"><textarea rows={3} maxLength={500} value={reconcileNote} onChange={(event) => setReconcileNote(event.target.value)} placeholder="Reference, statement details or discrepancy notes" /></Field>
               {formError && <p className="form-error" role="alert">{formError}</p>}
-              <div className="ledger-dialog-note"><CircleAlert size={15} />TakaFlow pre-fills the recorded balance as of the selected date. Adjust it to match the statement. This saves a snapshot and does not change ledger entries.</div>
+              <div className="ledger-dialog-note"><CircleAlert size={15} />This saves a statement snapshot and shows the difference. It does not change the ledger or invent an adjustment.</div>
               <div className="dialog-actions">
                 <button className="button-secondary" onClick={() => setReconcileId("")} type="button">Cancel</button>
                 <button className="button-primary" disabled={busy} type="submit"><ShieldCheck size={15} />Save reconciliation</button>

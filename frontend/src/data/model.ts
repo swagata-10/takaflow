@@ -1,3 +1,5 @@
+import type { CurrencyCode } from "../lib/currency";
+
 export const EXPENSE_CATEGORIES = [
   "Food & groceries",
   "Transport",
@@ -27,9 +29,18 @@ export type Transaction = {
   category: string;
   date: string;
   direction: Direction;
+  /** Legacy BDT minor units; v2 ledger projections mirror the functional amount here for existing analytics. */
   amountPoisha: number;
   paymentMethod: string;
   note: string;
+  /** Original account-currency amount when projected from the v2 ledger. */
+  amountMinor?: number;
+  currencyCode?: CurrencyCode;
+  functionalAmountMinor?: number;
+  functionalCurrencyCode?: CurrencyCode;
+  accountId?: string;
+  accountName?: string;
+  ledgerEntryId?: string;
 };
 
 export type Budget = {

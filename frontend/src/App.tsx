@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
 import {
   Activity,
   ArrowDownLeft,
@@ -11,7 +11,6 @@ import {
   CircleAlert,
   Download,
   FileJson,
-  Filter,
   Flag,
   Landmark,
   LayoutDashboard,
@@ -19,7 +18,6 @@ import {
   Pencil,
   Plus,
   ReceiptText,
-  Search,
   Settings2,
   ShieldCheck,
   Target,
@@ -31,10 +29,10 @@ import {
 import type { EChartsOption } from "echarts";
 import ChartFrame from "./components/ChartFrame";
 import AccountsPage from "./components/AccountsPage";
+import LedgerTransactionsPage from "./components/LedgerTransactionsPage";
 import {
   EMPTY_WORKSPACE,
   EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
   makeBackup,
   validateWorkspaceBackup,
   type Budget,
@@ -42,8 +40,11 @@ import {
   type Transaction,
   type WorkspaceData,
 } from "./data/model";
+import { formatMinorUnits, getCurrencyMetadata, type CurrencyCode } from "./lib/currency";
+import { projectLedgerTransactions, type LedgerTransactionView } from "./data/ledgerTransactions";
+import { validateLedgerWorkspace } from "./data/ledgerWorkspace";
 import { formatMoney, parseMoneyToPoisha } from "./lib/money";
-import { loadWorkspace, saveWorkspace } from "./lib/storage";
+import { loadLedgerWorkspace, loadWorkspace, saveWorkspace } from "./lib/storage";
 
 type PageId = "overview" | "transactions" | "accounts" | "budgets" | "goals" | "reports" | "settings";
 type SaveState = "loading" | "saving" | "saved" | "error";
@@ -92,7 +93,14 @@ function monthLabel(value: string): string {
 
 
 function totalFor(items: Transaction[], direction: "income" | "expense"): number {
-  return items.reduce((total, item) => total + (item.direction === direction ? item.amountPoisha : 0), 0);
+  return items.reduce((total, item) => total + (item.direction === direction ? (item.functionalAmountMinor ?? item.amountPoisha) : 0), 0);
+}
+
+function transactionDisplayAmount(item: Transaction): string {
+  if (item.amountMinor !== undefined && item.currencyCode) {
+    return formatMinorUnits(item.amountMinor, item.currencyCode);
+  }
+  return formatMoney(item.amountPoisha);
 }
 
 function sumByCategory(items: Transaction[]): { category: string; amountPoisha: number }[] {
@@ -107,19 +115,20 @@ function sumByCategory(items: Transaction[]): { category: string; amountPoisha: 
     .sort((a, b) => b.amountPoisha - a.amountPoisha);
 }
 
-function makeCashFlowOption(items: Transaction[], month: string): EChartsOption {
+function makeCashFlowOption(items: Transaction[], month: string, currencyCode: CurrencyCode): EChartsOption {
   const [year, monthNumber] = month.split("-").map(Number);
   const dayCount = new Date(year, monthNumber, 0).getDate();
   const days = Array.from({ length: dayCount }, (_, index) => String(index + 1));
   const income = Array(dayCount).fill(0) as number[];
   const expenses = Array(dayCount).fill(0) as number[];
+  const factor = 10 ** getCurrencyMetadata(currencyCode).minorUnits;
 
   for (const item of items) {
     if (item.date.slice(0, 7) !== month) continue;
     const day = Number(item.date.slice(8, 10)) - 1;
     if (day < 0 || day >= dayCount) continue;
     const target = item.direction === "income" ? income : expenses;
-    target[day] += item.amountPoisha / 100;
+    target[day] += (item.functionalAmountMinor ?? item.amountPoisha) / factor;
   }
 
   return {
@@ -131,7 +140,7 @@ function makeCashFlowOption(items: Transaction[], month: string): EChartsOption 
       backgroundColor: "#ffffff",
       borderColor: "#e5e9e4",
       textStyle: { color: "#24332a" },
-      valueFormatter: (value: unknown) => formatMoney(Math.round(Number(value) * 100)),
+      valueFormatter: (value: unknown) => formatMinorUnits(Math.round(Number(value) * factor), currencyCode),
     },
     legend: {
       top: 0,
@@ -246,115 +255,6 @@ function EmptyState({
       <strong>{title}</strong>
       <p>{description}</p>
       {action}
-    </div>
-  );
-}
-
-function TransactionModal({
-  initial,
-  onClose,
-  onSave,
-}: {
-  initial?: Transaction;
-  onClose: () => void;
-  onSave: (transaction: Transaction) => void;
-}) {
-  const [direction, setDirection] = useState<"income" | "expense">(initial?.direction ?? "expense");
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [amount, setAmount] = useState(initial ? (initial.amountPoisha / 100).toFixed(2) : "");
-  const [category, setCategory] = useState(initial?.category ?? "Food & groceries");
-  const [date, setDate] = useState(initial?.date ?? todayISO());
-  const [paymentMethod, setPaymentMethod] = useState(initial?.paymentMethod ?? "Cash");
-  const [note, setNote] = useState(initial?.note ?? "");
-  const [error, setError] = useState("");
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const amountPoisha = parseMoneyToPoisha(amount);
-    if (!title.trim()) {
-      setError("Add a short description so you can recognise this entry.");
-      return;
-    }
-    if (amountPoisha === null) {
-      setError("Enter a positive amount with no more than two decimal places.");
-      return;
-    }
-    if (!date) {
-      setError("Choose the date of this transaction.");
-      return;
-    }
-    onSave({
-      id: initial?.id ?? newId(),
-      title: title.trim(),
-      category,
-      date,
-      direction,
-      amountPoisha,
-      paymentMethod,
-      note: note.trim(),
-    });
-  }
-
-  const categories = direction === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-
-  return (
-    <div className="modal-backdrop">
-      <section className="dialog" role="dialog" aria-modal="true" aria-labelledby="transaction-dialog-title">
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">{initial ? "UPDATE ENTRY" : "NEW ENTRY"}</p>
-            <h2 id="transaction-dialog-title">{initial ? "Edit transaction" : "Add transaction"}</h2>
-          </div>
-          <button className="icon-button" onClick={onClose} aria-label="Close dialog" type="button"><X size={18} /></button>
-        </div>
-        <form onSubmit={submit}>
-          <div className="segmented-switch">
-            <button className={direction === "expense" ? "segment active expense" : "segment"} type="button" onClick={() => { setDirection("expense"); setCategory("Food & groceries"); }}>
-              <ArrowUpRight size={15} /> Expense
-            </button>
-            <button className={direction === "income" ? "segment active income" : "segment"} type="button" onClick={() => { setDirection("income"); setCategory("Salary"); }}>
-              <ArrowDownLeft size={15} /> Income
-            </button>
-          </div>
-          <label className="field-label">Description
-            <input autoFocus maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Monthly salary or groceries" />
-          </label>
-          <div className="field-grid">
-            <label className="field-label">Amount (BDT)
-              <div className="currency-input"><span>৳</span><input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0.00" /></div>
-            </label>
-            <label className="field-label">Date
-              <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-            </label>
-          </div>
-          <div className="field-grid">
-            <label className="field-label">Category
-              <select value={category} onChange={(event) => setCategory(event.target.value)}>
-                {categories.map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </label>
-            <label className="field-label">Paid through
-              <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>
-                <option>Cash</option>
-                <option>Bank account</option>
-                <option>bKash</option>
-                <option>Nagad</option>
-                <option>Card</option>
-                <option>Other</option>
-              </select>
-            </label>
-          </div>
-          <label className="field-label">Note <span className="optional-label">Optional</span>
-            <textarea maxLength={500} rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a little context..." />
-          </label>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <div className="dialog-actions">
-            <button className="button-secondary" type="button" onClick={onClose}>Cancel</button>
-            <button className="button-primary" type="submit"><Check size={16} />{initial ? "Save changes" : "Save transaction"}</button>
-          </div>
-        </form>
-        <p className="dialog-footnote"><ShieldCheck size={13} /> Saved only in this browser on this device.</p>
-      </section>
     </div>
   );
 }
@@ -532,78 +432,45 @@ function ContributionModal({
   );
 }
 
-function TransactionList({
-  items,
-  onEdit,
-  onDelete,
-}: {
-  items: Transaction[];
-  onEdit: (item: Transaction) => void;
-  onDelete: (item: Transaction) => void;
-}) {
-  if (items.length === 0) {
-    return <EmptyState icon={ReceiptText} title="Nothing here yet" description="Add a transaction or change your filters to see your activity." />;
-  }
-
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>METHOD</th><th className="right-align">AMOUNT</th><th aria-label="Actions" /></tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <tr key={item.id}>
-              <td>
-                <div className="transaction-cell">
-                  <span className={"transaction-symbol " + item.direction}>{item.direction === "income" ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</span>
-                  <span><strong>{item.title}</strong>{item.note && <small>{item.note}</small>}</span>
-                </div>
-              </td>
-              <td><span className="category-tag">{item.category}</span></td>
-              <td className="muted-cell">{dateLabel(item.date)}</td>
-              <td className="muted-cell">{item.paymentMethod}</td>
-              <td className={"amount-cell " + item.direction}>{item.direction === "income" ? "+" : "−"}{formatMoney(item.amountPoisha)}</td>
-              <td>
-                <div className="row-actions">
-                  <button className="icon-button" onClick={() => onEdit(item)} type="button" aria-label={"Edit " + item.title}><Pencil size={15} /></button>
-                  <button className="icon-button danger-icon" onClick={() => onDelete(item)} type="button" aria-label={"Delete " + item.title}><Trash2 size={15} /></button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 export default function App() {
   const [activePage, setActivePage] = useState<PageId>("overview");
   const [workspace, setWorkspace] = useState<WorkspaceData>(EMPTY_WORKSPACE);
   const workspaceRef = useRef<WorkspaceData>(EMPTY_WORKSPACE);
+  const legacyWorkspaceRef = useRef<WorkspaceData>(EMPTY_WORKSPACE);
+  const ledgerBackedRef = useRef(false);
+  const ledgerMigrationRef = useRef(false);
+  const [ledgerCurrencyCode, setLedgerCurrencyCode] = useState<CurrencyCode>("BDT");
   const [ready, setReady] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("loading");
   const [storageError, setStorageError] = useState("");
   const [notice, setNotice] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [transactionModal, setTransactionModal] = useState<Transaction | "new" | null>(null);
   const [budgetModal, setBudgetModal] = useState<Budget | "new" | null>(null);
   const [goalModal, setGoalModal] = useState<Goal | "new" | null>(null);
   const [contributionGoal, setContributionGoal] = useState<Goal | null>(null);
-  const [search, setSearch] = useState("");
-  const [transactionFilter, setTransactionFilter] = useState("all");
   const [budgetMonth, setBudgetMonth] = useState(currentMonth());
   const [reportMonth, setReportMonth] = useState(currentMonth());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let mounted = true;
-    loadWorkspace()
-      .then((data) => {
+    Promise.all([loadWorkspace(), loadLedgerWorkspace()])
+      .then(([legacyData, ledgerData]) => {
         if (!mounted) return;
-        workspaceRef.current = data;
-        setWorkspace(data);
+        legacyWorkspaceRef.current = legacyData;
+        let view = legacyData;
+        if (ledgerData !== null) {
+          const ledger = validateLedgerWorkspace(ledgerData);
+          if (!ledger) {
+            throw new Error("The saved currency ledger failed validation. Export or recover a valid ledger backup before continuing.");
+          }
+          ledgerBackedRef.current = true;
+          ledgerMigrationRef.current = Boolean(ledger.migration);
+          setLedgerCurrencyCode(ledger.ledgerCurrencyCode);
+          view = { ...legacyData, transactions: projectLedgerTransactions(ledger) };
+        }
+        workspaceRef.current = view;
+        setWorkspace(view);
         setSaveState("saved");
       })
       .catch((error: unknown) => {
@@ -624,10 +491,19 @@ export default function App() {
 
   function commit(update: (current: WorkspaceData) => WorkspaceData) {
     const next = update(workspaceRef.current);
-    workspaceRef.current = next;
-    setWorkspace(next);
+    const legacyNext: WorkspaceData = {
+      ...legacyWorkspaceRef.current,
+      budgets: next.budgets,
+      goals: next.goals,
+    };
+    legacyWorkspaceRef.current = legacyNext;
+    const viewNext = ledgerBackedRef.current
+      ? { ...next, transactions: workspaceRef.current.transactions }
+      : { ...next, transactions: legacyNext.transactions };
+    workspaceRef.current = viewNext;
+    setWorkspace(viewNext);
     setSaveState("saving");
-    saveWorkspace(next)
+    saveWorkspace(legacyNext)
       .then(() => {
         setSaveState("saved");
         setStorageError("");
@@ -638,28 +514,18 @@ export default function App() {
       });
   }
 
+  const handleLedgerChange = useCallback((transactions: LedgerTransactionView[], currencyCode: CurrencyCode, legacyImported: boolean) => {
+    ledgerBackedRef.current = true;
+    ledgerMigrationRef.current = legacyImported;
+    setLedgerCurrencyCode(currencyCode);
+    const next = { ...workspaceRef.current, transactions };
+    workspaceRef.current = next;
+    setWorkspace(next);
+  }, []);
+
   function navigate(page: PageId) {
     setActivePage(page);
     setMobileMenuOpen(false);
-    setSearch("");
-  }
-
-  function saveTransaction(item: Transaction) {
-    const exists = workspaceRef.current.transactions.some((current) => current.id === item.id);
-    commit((current) => ({
-      ...current,
-      transactions: exists
-        ? current.transactions.map((transaction) => transaction.id === item.id ? item : transaction)
-        : [item, ...current.transactions],
-    }));
-    setTransactionModal(null);
-    notify(exists ? "Transaction updated." : "Transaction saved on this device.");
-  }
-
-  function deleteTransaction(item: Transaction) {
-    if (!window.confirm("Delete “" + item.title + "”? This cannot be undone unless you have a backup.")) return;
-    commit((current) => ({ ...current, transactions: current.transactions.filter((transaction) => transaction.id !== item.id) }));
-    notify("Transaction deleted.");
   }
 
   function saveBudget(item: Budget) {
@@ -722,27 +588,24 @@ export default function App() {
   const monthExpenses = useMemo(() => totalFor(monthTransactions, "expense"), [monthTransactions]);
   const monthNet = monthIncome - monthExpenses;
   const chartOption = useMemo(
-    () => makeCashFlowOption(workspace.transactions, currentMonth()),
-    [workspace.transactions],
+    () => makeCashFlowOption(workspace.transactions, currentMonth(), ledgerCurrencyCode),
+    [workspace.transactions, ledgerCurrencyCode],
   );
 
-  const filteredTransactions = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return [...workspace.transactions]
-      .filter((item) => transactionFilter === "all" || item.direction === transactionFilter)
-      .filter((item) => !term || [item.title, item.category, item.paymentMethod, item.note].some((value) => value.toLowerCase().includes(term)))
-      .sort((a, b) => b.date.localeCompare(a.date));
-  }, [workspace.transactions, search, transactionFilter]);
+  const budgetTransactions = ledgerCurrencyCode === "BDT" && ledgerBackedRef.current &&
+    (ledgerMigrationRef.current || legacyWorkspaceRef.current.transactions.length === 0)
+    ? workspace.transactions
+    : legacyWorkspaceRef.current.transactions;
 
   const budgetRows = useMemo(() => workspace.budgets
     .filter((budget) => budget.month === budgetMonth)
     .map((budget) => {
-      const spent = workspace.transactions
+      const spent = budgetTransactions
         .filter((item) => item.direction === "expense" && item.category === budget.category && item.date.slice(0, 7) === budget.month)
-        .reduce((sum, item) => sum + item.amountPoisha, 0);
+        .reduce((sum, item) => sum + (item.functionalAmountMinor ?? item.amountPoisha), 0);
       return { ...budget, spent, remaining: budget.limitPoisha - spent };
     })
-    .sort((a, b) => b.spent / b.limitPoisha - a.spent / a.limitPoisha), [workspace.budgets, workspace.transactions, budgetMonth]);
+    .sort((a, b) => b.spent / b.limitPoisha - a.spent / a.limitPoisha), [workspace.budgets, budgetTransactions, budgetMonth]);
 
   const reportTransactions = useMemo(
     () => workspace.transactions.filter((item) => item.date.slice(0, 7) === reportMonth),
@@ -754,7 +617,7 @@ export default function App() {
   const recentTransactions = [...workspace.transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
   function exportJson() {
-    const backup = makeBackup(workspaceRef.current);
+    const backup = makeBackup(legacyWorkspaceRef.current);
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -767,7 +630,7 @@ export default function App() {
 
   function exportCsv() {
     const rows = [
-      ["Date", "Description", "Type", "Category", "Payment method", "Amount (BDT)", "Note"],
+      ["Date", "Description", "Type", "Category", "Account", "Amount", "Currency", "Functional amount", "Functional currency", "Note"],
       ...[...workspaceRef.current.transactions]
         .sort((a, b) => a.date.localeCompare(b.date))
         .map((item) => [
@@ -775,8 +638,11 @@ export default function App() {
           item.title,
           item.direction,
           item.category,
-          item.paymentMethod,
-          (item.amountPoisha / 100).toFixed(2),
+          item.accountName ?? item.paymentMethod,
+          ((item.amountMinor ?? item.amountPoisha) / (10 ** getCurrencyMetadata(item.currencyCode ?? "BDT").minorUnits)).toFixed(getCurrencyMetadata(item.currencyCode ?? "BDT").minorUnits),
+          item.currencyCode ?? "BDT",
+          ((item.functionalAmountMinor ?? item.amountPoisha) / (10 ** getCurrencyMetadata(item.functionalCurrencyCode ?? "BDT").minorUnits)).toFixed(getCurrencyMetadata(item.functionalCurrencyCode ?? "BDT").minorUnits),
+          item.functionalCurrencyCode ?? "BDT",
           item.note,
         ]),
     ];
@@ -805,9 +671,17 @@ export default function App() {
         notify("This file is not a valid TakaFlow backup.");
         return;
       }
-      if (!window.confirm("Restore this backup? It will replace the data currently stored in this browser.")) return;
-      commit(() => restored);
-      notify("Backup restored. Your current workspace has been replaced.");
+      if (!window.confirm("Restore this legacy BDT workspace backup? It replaces the legacy transactions, budgets and goals. Your separate v2 account ledger will remain untouched.")) return;
+      legacyWorkspaceRef.current = restored;
+      const view = ledgerBackedRef.current
+        ? { ...restored, transactions: workspaceRef.current.transactions }
+        : restored;
+      workspaceRef.current = view;
+      setWorkspace(view);
+      setSaveState("saving");
+      await saveWorkspace(restored);
+      setSaveState("saved");
+      notify("Legacy BDT workspace restored. The separate account ledger was not changed.");
     } catch {
       notify("The selected file could not be read as a valid JSON backup.");
     } finally {
@@ -815,21 +689,35 @@ export default function App() {
     }
   }
 
-  function clearWorkspace() {
-    if (!window.confirm("Permanently clear all transactions, budgets, and goals from this browser? Export a backup first if you may need these records.")) return;
-    commit(() => ({
+  async function clearWorkspace() {
+    if (!window.confirm("Permanently clear the legacy BDT transactions, budgets and goals? The v2 Accounts and ledger records will remain untouched. Export both backups before proceeding.")) return;
+    const cleared: WorkspaceData = {
       schemaVersion: 1,
       transactions: [],
       budgets: [],
       goals: [],
-    }));
-    notify("This browser workspace has been cleared.");
+    };
+    legacyWorkspaceRef.current = cleared;
+    const view = ledgerBackedRef.current
+      ? { ...cleared, transactions: workspaceRef.current.transactions }
+      : cleared;
+    workspaceRef.current = view;
+    setWorkspace(view);
+    setSaveState("saving");
+    try {
+      await saveWorkspace(cleared);
+      setSaveState("saved");
+      notify("Legacy BDT workspace cleared. The account ledger was preserved.");
+    } catch (error) {
+      setSaveState("error");
+      setStorageError(error instanceof Error ? error.message : "Could not clear the legacy workspace.");
+    }
   }
 
   const dateToday = new Intl.DateTimeFormat("en-BD", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const pageMeta: Record<PageId, { eyebrow: string; title: string; description: string }> = {
     overview: { eyebrow: "YOUR FINANCES", title: "Your money, in focus.", description: "A clear view of what came in, what went out, and what matters next." },
-    transactions: { eyebrow: "MONEY MOVEMENT", title: "Transactions", description: "Every taka in and out, recorded in one place." },
+    transactions: { eyebrow: "MONEY MOVEMENT", title: "Transactions", description: "Every movement, recorded against an account and currency-aware journal." },
     accounts: { eyebrow: "WHERE MONEY LIVES", title: "Accounts", description: "Track assets, liabilities, transfers and statement balances across currencies." },
     budgets: { eyebrow: "SPENDING PLAN", title: "Budgets", description: "Set practical limits and see how your spending is tracking." },
     goals: { eyebrow: "LOOKING AHEAD", title: "Savings goals", description: "Give your longer-term plans a visible place to grow." },
@@ -906,11 +794,11 @@ export default function App() {
             eyebrow={pageMeta[activePage].eyebrow}
             title={pageMeta[activePage].title}
             description={pageMeta[activePage].description}
-            action={activePage !== "settings" && activePage !== "accounts" ? (
+            action={activePage === "overview" || activePage === "budgets" || activePage === "goals" ? (
               <button className="button-primary" onClick={() => {
                 if (activePage === "budgets") setBudgetModal("new");
                 else if (activePage === "goals") setGoalModal("new");
-                else setTransactionModal("new");
+                else navigate("transactions");
               }} type="button">
                 <Plus size={17} />{activePage === "budgets" ? "Create budget" : activePage === "goals" ? "New savings goal" : "Add transaction"}
               </button>
@@ -920,9 +808,9 @@ export default function App() {
           {activePage === "overview" && (
             <>
               <div className="metrics-grid">
-                <MetricCard label="Income this month" amount={formatMoney(monthIncome)} helper={monthLabel(currentMonth())} icon={ArrowDownLeft} tone="green" />
-                <MetricCard label="Spending this month" amount={formatMoney(monthExpenses)} helper={monthLabel(currentMonth())} icon={ArrowUpRight} tone="rose" />
-                <MetricCard label="Net cash flow" amount={(monthNet < 0 ? "−" : "") + formatMoney(Math.abs(monthNet))} helper="Income minus recorded spending" icon={Wallet} tone="neutral" />
+                <MetricCard label="Income this month" amount={formatMinorUnits(monthIncome, ledgerCurrencyCode)} helper={monthLabel(currentMonth())} icon={ArrowDownLeft} tone="green" />
+                <MetricCard label="Spending this month" amount={formatMinorUnits(monthExpenses, ledgerCurrencyCode)} helper={monthLabel(currentMonth())} icon={ArrowUpRight} tone="rose" />
+                <MetricCard label="Net cash flow" amount={(monthNet < 0 ? "−" : "") + formatMinorUnits(Math.abs(monthNet), ledgerCurrencyCode)} helper="Income minus recorded spending" icon={Wallet} tone="neutral" />
                 <MetricCard label="Transactions recorded" amount={String(workspace.transactions.length)} helper="Across all recorded dates" icon={ReceiptText} tone="neutral" />
               </div>
 
@@ -933,7 +821,7 @@ export default function App() {
                     <p className="eyebrow">A FRESH START</p>
                     <h2>Give your money a clear starting point.</h2>
                     <p>Add your first income or expense. Your dashboard, budgets, and reports will grow from the records you enter.</p>
-                    <button className="button-primary" onClick={() => setTransactionModal("new")} type="button"><Plus size={16} />Record your first transaction</button>
+                    <button className="button-primary" onClick={() => navigate("transactions")} type="button"><Plus size={16} />Record your first transaction</button>
                   </div>
                   <div className="welcome-art" aria-hidden="true">
                     <span className="art-ring ring-one" />
@@ -995,7 +883,7 @@ export default function App() {
                         <div className="recent-row" key={item.id}>
                           <span className={"transaction-symbol " + item.direction}>{item.direction === "income" ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</span>
                           <span className="recent-description"><strong>{item.title}</strong><small>{item.category} · {dateLabel(item.date)}</small></span>
-                          <strong className={"recent-amount " + item.direction}>{item.direction === "income" ? "+" : "−"}{formatMoney(item.amountPoisha)}</strong>
+                          <strong className={"recent-amount " + item.direction}>{item.direction === "income" ? "+" : "−"}{transactionDisplayAmount(item)}</strong>
                         </div>
                       ))}
                     </div>
@@ -1030,23 +918,21 @@ export default function App() {
           )}
 
           {activePage === "transactions" && (
-            <section className="panel data-panel">
-              <div className="table-toolbar">
-                <label className="search-field"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search description, category, note..." /></label>
-                <label className="filter-field"><Filter size={15} /><select value={transactionFilter} onChange={(event) => setTransactionFilter(event.target.value)}><option value="all">All entries</option><option value="income">Income</option><option value="expense">Expenses</option></select></label>
-                <span className="result-count">{filteredTransactions.length} records</span>
-              </div>
-              <TransactionList items={filteredTransactions} onEdit={(item) => setTransactionModal(item)} onDelete={deleteTransaction} />
-            </section>
+            <LedgerTransactionsPage
+              legacyWorkspace={legacyWorkspaceRef.current}
+              onOpenAccounts={() => navigate("accounts")}
+              onNotice={notify}
+              onLedgerChange={handleLedgerChange}
+            />
           )}
 
-          {activePage === "accounts" && <AccountsPage legacyWorkspace={workspace} onNotice={notify} />}
+          {activePage === "accounts" && <AccountsPage legacyWorkspace={legacyWorkspaceRef.current} onNotice={notify} onLedgerChange={handleLedgerChange} />}
 
           {activePage === "budgets" && (
             <>
               <div className="period-toolbar">
                 <label className="month-select"><CalendarDays size={16} /><input aria-label="Budget month" type="month" value={budgetMonth} onChange={(event) => setBudgetMonth(event.target.value)} /></label>
-                <span className="period-note">Budgets are tracked against expenses recorded in the selected month.</span>
+                <span className="period-note">{ledgerCurrencyCode !== "BDT" ? "Budgets remain BDT-only during this transition; non-BDT ledger transactions will be integrated in Foundation 2.3." : ledgerMigrationRef.current ? "Budgets use imported BDT ledger activity and recorded expenses." : legacyWorkspaceRef.current.transactions.length > 0 ? "Budgets still use your original BDT transactions. Import them into Transactions to connect the ledger." : "Budgets use recorded BDT ledger expenses."}</span>
               </div>
               {budgetRows.length === 0 ? (
                 <section className="panel"><EmptyState icon={ChartPie} title="No budgets for this month" description="Give one spending category a limit. You can adjust it whenever your plans change." action={<button className="button-primary" onClick={() => setBudgetModal("new")} type="button"><Plus size={16} />Create your first budget</button>} /></section>
@@ -1084,6 +970,8 @@ export default function App() {
             </>
           )}
 
+          {activePage === "goals" && ledgerCurrencyCode !== "BDT" && <div className="legacy-reconciliation-notice"><CircleAlert size={17} /><span><strong>Goals remain BDT-denominated.</strong> They are not converted into {ledgerCurrencyCode}; multi-currency goal integration is scheduled for Foundation 2.3.</span></div>}
+
           {activePage === "goals" && (
             workspace.goals.length === 0 ? (
               <section className="panel"><EmptyState icon={Target} title="Your next milestone starts here" description="Create a savings target, add contributions, and watch your progress build over time." action={<button className="button-primary" onClick={() => setGoalModal("new")} type="button"><Plus size={16} />Create a savings goal</button>} /></section>
@@ -1120,12 +1008,12 @@ export default function App() {
             <>
               <div className="period-toolbar">
                 <label className="month-select"><CalendarDays size={16} /><input aria-label="Report month" type="month" value={reportMonth} onChange={(event) => setReportMonth(event.target.value)} /></label>
-                <span className="period-note">Reports include recorded transactions only. Future projections are not included.</span>
+                <span className="period-note">Reports use posted ledger transactions and the workspace functional currency ({ledgerCurrencyCode}). Future projections are not included.</span>
               </div>
               <div className="metrics-grid report-metrics">
-                <MetricCard label="Income" amount={formatMoney(reportIncome)} helper={monthLabel(reportMonth)} icon={ArrowDownLeft} tone="green" />
-                <MetricCard label="Expenses" amount={formatMoney(reportExpenses)} helper={monthLabel(reportMonth)} icon={ArrowUpRight} tone="rose" />
-                <MetricCard label="Net cash flow" amount={(reportIncome - reportExpenses < 0 ? "−" : "") + formatMoney(Math.abs(reportIncome - reportExpenses))} helper="Recorded income minus expenses" icon={Wallet} />
+                <MetricCard label="Income" amount={formatMinorUnits(reportIncome, ledgerCurrencyCode)} helper={monthLabel(reportMonth)} icon={ArrowDownLeft} tone="green" />
+                <MetricCard label="Expenses" amount={formatMinorUnits(reportExpenses, ledgerCurrencyCode)} helper={monthLabel(reportMonth)} icon={ArrowUpRight} tone="rose" />
+                <MetricCard label="Net cash flow" amount={(reportIncome - reportExpenses < 0 ? "−" : "") + formatMinorUnits(Math.abs(reportIncome - reportExpenses), ledgerCurrencyCode)} helper="Recorded income minus expenses" icon={Wallet} />
                 <MetricCard label="Entries" amount={String(reportTransactions.length)} helper="In the selected month" icon={ReceiptText} />
               </div>
               <div className="report-grid">
@@ -1139,7 +1027,7 @@ export default function App() {
                         const percent = reportExpenses > 0 ? item.amountPoisha / reportExpenses * 100 : 0;
                         return (
                           <div className="category-breakdown-row" key={item.category}>
-                            <div className="snapshot-top"><strong>{item.category}</strong><span>{formatMoney(item.amountPoisha)} <small>{percent.toFixed(1)}%</small></span></div>
+                            <div className="snapshot-top"><strong>{item.category}</strong><span>{formatMinorUnits(item.amountPoisha, ledgerCurrencyCode)} <small>{percent.toFixed(1)}%</small></span></div>
                             <div className="progress-track"><span style={{ width: percent + "%" }} /></div>
                           </div>
                         );
@@ -1149,8 +1037,8 @@ export default function App() {
                 </section>
                 <section className="panel report-panel">
                   <div className="panel-heading"><div><p className="eyebrow">TRANSACTION MIX</p><h2>At a glance</h2></div></div>
-                  <div className="report-stat"><span>Average expense</span><strong>{formatMoney(reportTransactions.filter((item) => item.direction === "expense").length ? Math.round(reportExpenses / reportTransactions.filter((item) => item.direction === "expense").length) : 0)}</strong></div>
-                  <div className="report-stat"><span>Largest expense</span><strong>{formatMoney(Math.max(0, ...reportTransactions.filter((item) => item.direction === "expense").map((item) => item.amountPoisha)))}</strong></div>
+                  <div className="report-stat"><span>Average expense</span><strong>{formatMinorUnits(reportTransactions.filter((item) => item.direction === "expense").length ? Math.round(reportExpenses / reportTransactions.filter((item) => item.direction === "expense").length) : 0, ledgerCurrencyCode)}</strong></div>
+                  <div className="report-stat"><span>Largest expense</span><strong>{formatMinorUnits(Math.max(0, ...reportTransactions.filter((item) => item.direction === "expense").map((item) => item.functionalAmountMinor ?? item.amountPoisha)), ledgerCurrencyCode)}</strong></div>
                   <div className="report-stat"><span>Income entries</span><strong>{reportTransactions.filter((item) => item.direction === "income").length}</strong></div>
                   <div className="report-stat"><span>Expense entries</span><strong>{reportTransactions.filter((item) => item.direction === "expense").length}</strong></div>
                   <p className="report-footnote">These figures describe the records entered into TakaFlow, not verified bank balances.</p>
@@ -1166,27 +1054,27 @@ export default function App() {
                 <div className="settings-detail-row"><span>Storage</span><strong>{saveState === "error" ? "Needs attention" : "Browser database"}</strong></div>
                 <div className="settings-detail-row"><span>Cloud sync</span><strong>Not connected</strong></div>
                 <div className="settings-detail-row"><span>Bank and wallet links</span><strong>Not connected</strong></div>
-                <div className="settings-detail-row"><span>Currency</span><strong>Bangladeshi taka (BDT)</strong></div>
-                <p className="settings-note">Your data is not uploaded to a TakaFlow server. The existing transaction workspace remains BDT-based while the new currency-aware account ledger is stored separately during this migration stage. Clearing browser data, using another profile, or moving devices will not move either workspace with you. Keep a backup somewhere safe.</p>
+                <div className="settings-detail-row"><span>Ledger currency</span><strong>{ledgerCurrencyCode}</strong></div>
+                <p className="settings-note">Your data stays in this browser. Transactions and account balances now use the v2 journal. Budgets and savings goals still live in the original BDT workspace while their ledger integration is completed. Export the legacy BDT backup and the v2 ledger backup separately before moving devices.</p>
               </section>
 
               <section className="panel settings-panel">
                 <div className="settings-section-heading"><span className="settings-icon"><FileJson size={19} /></span><div><h2>Backup and restore</h2><p>Take your records with you, or restore them from a previous backup.</p></div></div>
-                <div className="settings-action-row"><div><strong>Export transaction workspace</strong><small>JSON backup with legacy BDT transactions, budgets, and goals. Account-ledger backup is available separately in Accounts.</small></div><button className="button-secondary" onClick={exportJson} type="button"><Download size={15} />Export JSON</button></div>
-                <div className="settings-action-row"><div><strong>Import a TakaFlow backup</strong><small>Restores the backup and replaces the current workspace.</small></div><button className="button-secondary" onClick={() => fileInputRef.current?.click()} type="button"><Upload size={15} />Choose file</button></div>
+                <div className="settings-action-row"><div><strong>Export legacy BDT workspace</strong><small>JSON backup with the original BDT transactions, budgets, and savings goals.</small></div><button className="button-secondary" onClick={exportJson} type="button"><Download size={15} />Export JSON</button></div>
+                <div className="settings-action-row"><div><strong>Import a legacy BDT backup</strong><small>Restores only the original BDT transaction, budget and goal workspace. It does not replace the account ledger.</small></div><button className="button-secondary" onClick={() => fileInputRef.current?.click()} type="button"><Upload size={15} />Choose file</button></div>
                 <input ref={fileInputRef} className="visually-hidden" type="file" accept="application/json,.json" onChange={importJson} />
                 <div className="settings-action-row"><div><strong>Export transactions as CSV</strong><small>Useful for spreadsheets and your own records.</small></div><button className="button-secondary" onClick={exportCsv} type="button"><Download size={15} />Export CSV</button></div>
               </section>
 
               <section className="panel settings-panel danger-zone">
-                <div className="settings-section-heading"><span className="settings-icon danger"><Trash2 size={18} /></span><div><h2>Clear local workspace</h2><p>Remove every transaction, budget, and savings goal from this browser.</p></div></div>
-                <div className="danger-action-row"><span>This action cannot be undone without a backup.</span><button className="button-danger" onClick={clearWorkspace} type="button"><Trash2 size={15} />Clear all data</button></div>
+                <div className="settings-section-heading"><span className="settings-icon danger"><Trash2 size={18} /></span><div><h2>Clear legacy BDT workspace</h2><p>Remove the original BDT transactions, budgets, and savings goals. The v2 account ledger is preserved.</p></div></div>
+                <div className="danger-action-row"><span>This action cannot be undone without a backup.</span><button className="button-danger" onClick={clearWorkspace} type="button"><Trash2 size={15} />Clear legacy BDT data</button></div>
               </section>
             </div>
           )}
         </div>
 
-        <footer className="app-footer"><span>TAKAFLOW <b>·</b> PRIVATE FINANCE WORKSPACE</span><span>{activePage === "accounts" ? "Multi-currency ledger · Local records · No bank connection" : "Legacy transaction workspace · BDT · No bank connection"}</span></footer>
+        <footer className="app-footer"><span>TAKAFLOW <b>·</b> PRIVATE FINANCE WORKSPACE</span><span>{activePage === "accounts" || activePage === "transactions" ? "Multi-currency ledger · Local records · No bank connection" : "Local records · " + ledgerCurrencyCode + " ledger · No bank connection"}</span></footer>
       </main>
 
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
@@ -1196,7 +1084,6 @@ export default function App() {
         })}
       </nav>
 
-      {transactionModal && <TransactionModal initial={transactionModal === "new" ? undefined : transactionModal} onClose={() => setTransactionModal(null)} onSave={saveTransaction} />}
       {budgetModal && <BudgetModal initial={budgetModal === "new" ? undefined : budgetModal} month={budgetMonth} onClose={() => setBudgetModal(null)} onSave={saveBudget} />}
       {goalModal && <GoalModal initial={goalModal === "new" ? undefined : goalModal} onClose={() => setGoalModal(null)} onSave={saveGoal} />}
       {contributionGoal && <ContributionModal goal={contributionGoal} onClose={() => setContributionGoal(null)} onSave={addContribution} />}
